@@ -1,0 +1,6 @@
+{
+  "name": "ParkEase",
+  "description": "Smart Parking Discovery & Reservation Marketplace for India pilot — connecting drivers with verified parking providers and multi-tenant operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

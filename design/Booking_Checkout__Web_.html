@@ -1,0 +1,281 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ParkEase — Booking Checkout</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="b5a0ad311dd6860f===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#0037B0',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1D4ED8',
+        'light-on-primary-container': '#CAD3FF',
+        'light-secondary': '#904D00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FE932C',
+        'light-on-secondary-container': '#663500',
+        'light-tertiary': '#7F2500',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A73400',
+        'light-on-tertiary-container': '#FFC9B7',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7F9FB',
+        'light-on-background': '#191C1E',
+        'light-surface': '#F7F9FB',
+        'light-surface-dim': '#D8DADC',
+        'light-surface-bright': '#F7F9FB',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F4F6',
+        'light-surface-container': '#ECEEF0',
+        'light-surface-container-high': '#E6E8EA',
+        'light-surface-container-highest': '#E0E3E5',
+        'light-on-surface': '#191C1E',
+        'light-surface-variant': '#E0E1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#747686',
+        'light-outline-variant': '#C4C5D7',
+        'light-inverse-surface': '#2D3133',
+        'light-inverse-on-surface': '#EFF1F3',
+        'light-inverse-primary': '#B7C4FF',
+        'dark-primary': '#B7C4FF',
+        'dark-on-primary': '#002682',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#CAD3FF',
+        'dark-secondary': '#FFB77D',
+        'dark-on-secondary': '#4D2600',
+        'dark-secondary-container': '#D97707',
+        'dark-on-secondary-container': '#3C1C00',
+        'dark-tertiary': '#FFB59C',
+        'dark-on-tertiary': '#5C1900',
+        'dark-tertiary-container': '#A73400',
+        'dark-on-tertiary-container': '#FFC9B7',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101415',
+        'dark-on-background': '#E0E3E5',
+        'dark-surface': '#101415',
+        'dark-surface-dim': '#101415',
+        'dark-surface-bright': '#363A3B',
+        'dark-surface-container-lowest': '#0B0F10',
+        'dark-surface-container-low': '#191C1E',
+        'dark-surface-container': '#1D2022',
+        'dark-surface-container-high': '#272A2C',
+        'dark-surface-container-highest': '#323537',
+        'dark-on-surface': '#E0E3E5',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C4C5D7',
+        'dark-outline': '#8E90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#E0E3E5',
+        'dark-inverse-on-surface': '#2D3133',
+        'dark-inverse-primary': '#2151DA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col bg-light-surface">
+
+    <!-- Contextual Task Flow Header -->
+    <header class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-gutter-xl">
+        <div class="flex items-center gap-gutter-lg">
+          <a href="../listing-detail-web/ListingDetailWeb.html" class="inline-flex items-center gap-gutter-xs px-3 py-2 rounded-md text-light-on-surface hover:bg-light-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to Listing</span>
+          </a>
+          <span class="text-light-outline-variant" aria-hidden="true">|</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Confirm &amp; Pay</span>
+        </div>
+
+        <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-warning-container text-on-warning-container">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">timer</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">Space held for 09:45</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Checkout Content -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-6 py-8">
+      <div class="grid grid-cols-12 gap-8 items-start">
+
+        <!-- Left Column: Vehicle & Payment Form (7 cols) -->
+        <div class="col-span-7 flex flex-col gap-section">
+          <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">1. Vehicle details</h1>
+            <div class="grid grid-cols-2 gap-gutter-md">
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Registration number</span>
+                <input type="text" value="KA 03 MG 4821" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-mono text-mono-md text-light-on-surface focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary outline-none">
+              </label>
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Vehicle category</span>
+                <input type="text" value="Hatchback / Sedan" readonly class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-body-md text-light-on-surface">
+              </label>
+            </div>
+            <p data-design-text-token="label-sm" class="text-label-sm text-light-on-surface-variant">
+              Your vehicle registration is shared only with the confirmed provider for gate entry verification.
+            </p>
+          </section>
+
+          <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">2. Payment method</h2>
+            <div class="flex flex-col gap-gutter-sm">
+              <label class="flex items-center justify-between p-gutter-lg rounded-md border border-light-primary bg-light-surface-container-low cursor-pointer">
+                <div class="flex items-center gap-gutter-md">
+                  <input type="radio" name="pay_method" checked class="text-light-primary focus:ring-light-primary">
+                  <div>
+                    <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">UPI (GPay, PhonePe, BHIM)</span>
+                    <span data-design-text-token="body-md" class="text-body-md text-light-on-surface-variant">Instant verification via payment gateway</span>
+                  </div>
+                </div>
+                <span class="material-symbols-outlined text-[22px] text-light-primary" aria-hidden="true">qr_code_2</span>
+              </label>
+
+              <label class="flex items-center justify-between p-gutter-lg rounded-md border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer hover:bg-light-surface-container-low">
+                <div class="flex items-center gap-gutter-md">
+                  <input type="radio" name="pay_method" class="text-light-primary focus:ring-light-primary">
+                  <div>
+                    <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">Credit or Debit Card</span>
+                    <span data-design-text-token="body-md" class="text-body-md text-light-on-surface-variant">Visa, Mastercard, RuPay</span>
+                  </div>
+                </div>
+                <span class="material-symbols-outlined text-[22px] text-light-on-surface-variant" aria-hidden="true">credit_card</span>
+              </label>
+            </div>
+
+            <label class="flex items-start gap-gutter-sm pt-gutter-sm">
+              <input type="checkbox" checked class="mt-1 rounded text-light-primary focus:ring-light-primary">
+              <span data-design-text-token="body-md" class="text-body-md text-light-on-surface-variant">
+                I accept the cancellation policy: free cancellation up to 1 hour before arrival (1:00 PM). Late cancellations are non-refundable.
+              </span>
+            </label>
+          </section>
+        </div>
+
+        <!-- Right Column: Booking Summary & Pay Action (5 cols) -->
+        <aside class="col-span-5">
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
+            <div class="flex items-start gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA7oYYw60FAwkpXzRLtr64gDxiLV_5T-aFikvFsjLOzCDLe2Ni_JG8zpEw-xiluTeHBLsQLG_dTgaj5xbBNHgCT6P8SHKbzvG7R_8SHsCavBhg-MqN0R110lLwnDE9F7ukW4AqNOg1yxNuFI9P45gc26Ph_5cDW6TfM0AkpNE-OtMrFO0V5VDdej89qhAbXXphDDehPxSrHSaOGt-RaKaY-w6ihVTupgvdUxc83LwKD2GwmQkAdHMCcA8pq-mpB" alt="100ft Rd Metro Plaza" class="w-20 h-16 object-cover rounded-md shrink-0" data-stitch-original-src="9ff4c22d57cf02b3===../../images/lot_indiranagar_plaza.jpg">
+              <div>
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">100ft Rd Metro Plaza</h2>
+                <p data-design-text-token="body-md" class="text-body-md text-light-on-surface-variant">HAL 2nd Stage, Indiranagar</p>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface tabular-nums pt-gutter-xs">Today · 2:00 PM – 6:00 PM (4 hrs)</p>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between text-body-md text-light-on-surface-variant">
+                <span data-design-text-token="body-md">Base parking (4 hrs × ₹60)</span>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">₹240.00</span>
+              </div>
+              <div class="flex items-center justify-between text-body-md text-light-on-surface-variant">
+                <span data-design-text-token="body-md">Platform fee</span>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">₹15.00</span>
+              </div>
+              <div class="flex items-center justify-between text-body-md text-light-on-surface-variant">
+                <span data-design-text-token="body-md">GST (18% on fee)</span>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">₹2.70</span>
+              </div>
+              <div class="pt-gutter-md border-t border-light-outline-variant flex items-center justify-between">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Total due</span>
+                <span data-design-text-token="headline-md" class="font-mono text-headline-md text-light-primary tabular-nums">₹257.70</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <a href="../my-bookings-web/MyBookingsWeb.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary px-5 py-3 rounded-md transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg tabular-nums">Pay ₹257.70 &amp; Confirm</span>
+              </a>
+              <a href="../listing-detail-web/ListingDetailWeb.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="w-full inline-flex items-center justify-center bg-light-surface-container-lowest text-light-primary border border-light-outline-variant hover:bg-light-surface-container-low px-5 py-2.5 rounded-md transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Cancel &amp; Return</span>
+              </a>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </main>
+
+  </div>
+
+
+</body></html>
