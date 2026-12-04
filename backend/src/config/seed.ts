@@ -26,7 +26,7 @@ export function seedDatabaseIfEmpty(db: ParkEaseDatabase, forceReset = false): v
   const nowIso = new Date().toISOString();
   const demoPasswordHash = hashPassword('parkease123');
 
-  db.runInTransaction(() => {
+  db.runInTransactionSync(() => {
     if (forceReset) {
       for (const table of [
         'notification_log',

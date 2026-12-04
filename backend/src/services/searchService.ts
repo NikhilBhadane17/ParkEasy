@@ -1,8 +1,10 @@
-import { ParkEaseDatabase } from '../config/database.ts';
 import { ParkingListing, RequestContext, Review, VehicleType } from '../models/types.ts';
-import { BookingRepository } from '../repositories/bookingRepository.ts';
-import { ProviderListingRepository } from '../repositories/providerRepository.ts';
-import { SupportAuditRepository } from '../repositories/supportRepository.ts';
+import {
+  IBookingRepository,
+  IDatabase,
+  IProviderListingRepository,
+  ISupportAuditRepository,
+} from '../repositories/interfaces.ts';
 import {
   AvailabilityResult,
   computeListingAvailability,
@@ -19,13 +21,13 @@ export interface SearchListingItem extends ParkingListing {
 
 export class SearchService {
   constructor(
-    private readonly db: ParkEaseDatabase,
-    private readonly providerRepo: ProviderListingRepository,
-    private readonly bookingRepo: BookingRepository,
-    private readonly supportRepo: SupportAuditRepository
+    private readonly db: IDatabase,
+    private readonly providerRepo: IProviderListingRepository,
+    private readonly bookingRepo: IBookingRepository,
+    private readonly supportRepo: ISupportAuditRepository
   ) {}
 
-  searchListings(params: {
+  async searchListings(params: {
     query?: string;
     area?: string;
     arrivalIso?: string;
@@ -34,11 +36,13 @@ export class SearchService {
     maxPriceInr?: number;
     onlyCovered?: boolean;
     sortBy?: 'recommended' | 'price_asc' | 'distance_asc';
-  }): SearchListingItem[] {
-    const listings = this.providerRepo.listApprovedActive();
+  }): Promise<SearchListingItem[]> {
+    const listings = await this.providerRepo.listApprovedActive();
     const listingIds = listings.map((l) => l.id);
-    const bookings = this.bookingRepo.listOccupyingBookingsForListings(listingIds);
-    const blocks = this.providerRepo.listBlocksForListings(listingIds);
+    const [bookings, blocks] = await Promise.all([
+      this.bookingRepo.listOccupyingBookingsForListings(listingIds),
+      this.providerRepo.listBlocksForListings(listingIds),
+    ]);
 
     const q = (params.query || '').trim().toLowerCase();
     const areaFilter = (params.area || '').trim();
@@ -102,12 +106,12 @@ export class SearchService {
     return results;
   }
 
-  getListingDetail(
+  async getListingDetail(
     listingId: string,
     arrivalIso?: string,
     departureIso?: string
-  ): { listing: SearchListingItem; reviews: Review[] } {
-    const listing = this.providerRepo.findApprovedActiveById(listingId);
+  ): Promise<{ listing: SearchListingItem; reviews: Review[] }> {
+    const listing = await this.providerRepo.findApprovedActiveById(listingId);
     if (!listing) {
       throw new NotFoundError('Parking listing not found or not currently active.');
     }
@@ -116,15 +120,17 @@ export class SearchService {
     let priceBreakdown: PriceBreakdown | undefined;
 
     if (arrivalIso && departureIso) {
-      const bookings = this.bookingRepo.listOccupyingBookingsForListing(listing.id);
-      const blocks = this.providerRepo.listBlocksForListing(listing.id);
+      const [bookings, blocks] = await Promise.all([
+        this.bookingRepo.listOccupyingBookingsForListing(listing.id),
+        this.providerRepo.listBlocksForListing(listing.id),
+      ]);
       availability = computeListingAvailability(listing, arrivalIso, departureIso, bookings, blocks);
       if (availability.validWindow) {
         priceBreakdown = computePriceBreakdown(listing, arrivalIso, departureIso);
       }
     }
 
-    const reviews = this.supportRepo.listReviewsByListing(listing.id);
+    const reviews = await this.supportRepo.listReviewsByListing(listing.id);
     return {
       listing: {
         ...listing,
@@ -135,29 +141,29 @@ export class SearchService {
     };
   }
 
-  listReviews(listingId: string): Review[] {
-    const listing = this.providerRepo.findApprovedActiveById(listingId);
+  async listReviews(listingId: string): Promise<Review[]> {
+    const listing = await this.providerRepo.findApprovedActiveById(listingId);
     if (!listing) throw new NotFoundError('Parking listing not found.');
     return this.supportRepo.listReviewsByListing(listingId);
   }
 
-  addReview(
+  async addReview(
     ctx: RequestContext,
     listingId: string,
     payload: { bookingId: string; rating: number; comment: string }
-  ): Review {
-    return this.db.runInTransaction(() => {
-      const listing = this.providerRepo.findApprovedActiveById(listingId);
+  ): Promise<Review> {
+    return this.db.runInTransaction(async () => {
+      const listing = await this.providerRepo.findApprovedActiveById(listingId);
       if (!listing) throw new NotFoundError('Parking listing not found.');
 
-      const booking = this.bookingRepo.findByIdForCustomer(payload.bookingId, ctx.userId);
+      const booking = await this.bookingRepo.findByIdForCustomer(payload.bookingId, ctx.userId);
       if (!booking || booking.listingId !== listingId) {
         throw new NotFoundError('Eligible booking not found.');
       }
       if (booking.status !== 'completed') {
         throw new ConflictError('Only completed bookings can be reviewed.');
       }
-      if (this.supportRepo.findReviewByBookingId(booking.id)) {
+      if (await this.supportRepo.findReviewByBookingId(booking.id)) {
         throw new ConflictError('A review has already been submitted for this booking.');
       }
 
@@ -172,13 +178,13 @@ export class SearchService {
         createdAt: new Date().toISOString(),
       };
 
-      this.supportRepo.createReview(review);
+      await this.supportRepo.createReview(review);
 
       const newCount = listing.reviewCount + 1;
       const newRating = Number(
         (((listing.rating * listing.reviewCount) + payload.rating) / newCount).toFixed(1)
       );
-      this.providerRepo.updateListingRating(listingId, newRating, newCount);
+      await this.providerRepo.updateListingRating(listingId, newRating, newCount);
 
       return review;
     });

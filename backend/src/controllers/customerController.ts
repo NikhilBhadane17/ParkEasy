@@ -19,37 +19,37 @@ export class CustomerController {
     private readonly paymentService: PaymentService
   ) {}
 
-  getMe = (req: Request, res: Response): void => {
-    const data = this.userService.getMe(req.auth!);
+  getMe = async (req: Request, res: Response): Promise<void> => {
+    const data = await this.userService.getMe(req.auth!);
     res.status(200).json({ success: true, data });
   };
 
-  updateMe = (req: Request, res: Response): void => {
+  updateMe = async (req: Request, res: Response): Promise<void> => {
     const { name, phone } = validateUpdateProfile(req.body);
-    const user = this.userService.updateProfile(req.auth!, name, phone);
+    const user = await this.userService.updateProfile(req.auth!, name, phone);
     res.status(200).json({ success: true, data: { user } });
   };
 
-  listVehicles = (req: Request, res: Response): void => {
-    const vehicles = this.userService.listVehicles(req.auth!);
+  listVehicles = async (req: Request, res: Response): Promise<void> => {
+    const vehicles = await this.userService.listVehicles(req.auth!);
     res.status(200).json({ success: true, data: { vehicles } });
   };
 
-  addVehicle = (req: Request, res: Response): void => {
+  addVehicle = async (req: Request, res: Response): Promise<void> => {
     const payload = validateAddVehicle(req.body);
-    const vehicle = this.userService.addVehicle(req.auth!, payload);
+    const vehicle = await this.userService.addVehicle(req.auth!, payload);
     res.status(201).json({ success: true, data: { vehicle } });
   };
 
-  deleteVehicle = (req: Request, res: Response): void => {
-    this.userService.removeVehicle(req.auth!, String(req.params.id));
+  deleteVehicle = async (req: Request, res: Response): Promise<void> => {
+    await this.userService.removeVehicle(req.auth!, String(req.params.id));
     res.status(204).end();
   };
 
-  searchListings = (req: Request, res: Response): void => {
+  searchListings = async (req: Request, res: Response): Promise<void> => {
     const q = req.query;
     const maxPrice = q.maxPriceInr ? Number(q.maxPriceInr) : undefined;
-    const allListings = this.searchService.searchListings({
+    const allListings = await this.searchService.searchListings({
       query: typeof q.query === 'string' ? q.query : undefined,
       area: typeof q.area === 'string' ? q.area : undefined,
       arrivalIso: typeof q.arrivalIso === 'string' ? q.arrivalIso : undefined,
@@ -65,7 +65,9 @@ export class CustomerController {
     });
 
     const page = q.page ? Math.max(1, Math.floor(Number(q.page) || 1)) : 1;
-    const limit = q.limit ? Math.min(100, Math.max(1, Math.floor(Number(q.limit) || 20))) : allListings.length || 20;
+    const limit = q.limit
+      ? Math.min(100, Math.max(1, Math.floor(Number(q.limit) || 20)))
+      : allListings.length || 20;
     const start = (page - 1) * limit;
     const listings = q.page || q.limit ? allListings.slice(start, start + limit) : allListings;
 
@@ -83,10 +85,10 @@ export class CustomerController {
     });
   };
 
-  getListingDetail = (req: Request, res: Response): void => {
+  getListingDetail = async (req: Request, res: Response): Promise<void> => {
     const arrivalIso = typeof req.query.arrivalIso === 'string' ? req.query.arrivalIso : undefined;
     const departureIso = typeof req.query.departureIso === 'string' ? req.query.departureIso : undefined;
-    const data = this.searchService.getListingDetail(
+    const data = await this.searchService.getListingDetail(
       String(req.params.id),
       arrivalIso,
       departureIso
@@ -94,31 +96,31 @@ export class CustomerController {
     res.status(200).json({ success: true, data });
   };
 
-  listReviews = (req: Request, res: Response): void => {
-    const reviews = this.searchService.listReviews(String(req.params.id));
+  listReviews = async (req: Request, res: Response): Promise<void> => {
+    const reviews = await this.searchService.listReviews(String(req.params.id));
     res.status(200).json({ success: true, data: { reviews } });
   };
 
-  addReview = (req: Request, res: Response): void => {
+  addReview = async (req: Request, res: Response): Promise<void> => {
     const payload = validateReview(req.body);
-    const review = this.searchService.addReview(req.auth!, String(req.params.id), payload);
+    const review = await this.searchService.addReview(req.auth!, String(req.params.id), payload);
     res.status(201).json({ success: true, data: { review } });
   };
 
-  listBookings = (req: Request, res: Response): void => {
-    const bookings = this.bookingService.listMyBookings(req.auth!);
+  listBookings = async (req: Request, res: Response): Promise<void> => {
+    const bookings = await this.bookingService.listMyBookings(req.auth!);
     res.status(200).json({ success: true, data: { bookings } });
   };
 
-  getBooking = (req: Request, res: Response): void => {
-    const booking = this.bookingService.getMyBooking(req.auth!, String(req.params.id));
+  getBooking = async (req: Request, res: Response): Promise<void> => {
+    const booking = await this.bookingService.getMyBooking(req.auth!, String(req.params.id));
     res.status(200).json({ success: true, data: { booking } });
   };
 
-  createHold = (req: Request, res: Response): void => {
+  createHold = async (req: Request, res: Response): Promise<void> => {
     const body = validateCreateHold(req.body);
     const headerKey = req.header('idempotency-key');
-    const result = this.bookingService.createHoldBooking(req.auth!, {
+    const result = await this.bookingService.createHoldBooking(req.auth!, {
       ...body,
       idempotencyKey: body.idempotencyKey || headerKey || undefined,
     });
@@ -128,15 +130,15 @@ export class CustomerController {
     });
   };
 
-  cancelBooking = (req: Request, res: Response): void => {
+  cancelBooking = async (req: Request, res: Response): Promise<void> => {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
-    const booking = this.bookingService.cancelBooking(req.auth!, String(req.params.id), reason);
+    const booking = await this.bookingService.cancelBooking(req.auth!, String(req.params.id), reason);
     res.status(200).json({ success: true, data: { booking } });
   };
 
-  checkoutPayment = (req: Request, res: Response): void => {
+  checkoutPayment = async (req: Request, res: Response): Promise<void> => {
     const body = validateCheckoutPayment(req.body);
-    const result = this.paymentService.processCheckout(req.auth!, body);
+    const result = await this.paymentService.processCheckout(req.auth!, body);
     const statusCode = result.booking.status === 'payment_failed' ? 402 : 200;
     res.status(statusCode).json({
       success: statusCode === 200,
@@ -145,10 +147,10 @@ export class CustomerController {
     });
   };
 
-  paymentWebhook = (req: Request, res: Response): void => {
+  paymentWebhook = async (req: Request, res: Response): Promise<void> => {
     const rawBody = req.rawBody || JSON.stringify(req.body || {});
     const signature = req.header('x-parkease-signature');
-    const result = this.paymentService.handleWebhook({
+    const result = await this.paymentService.handleWebhook({
       rawBody,
       signatureHeader: signature,
       correlationId: req.correlationId,

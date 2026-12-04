@@ -1,12 +1,15 @@
 import fs from 'fs';
 import path from 'path';
 import { DatabaseSync } from 'node:sqlite';
+import { IDatabase } from '../repositories/interfaces.ts';
 import { config } from './env.ts';
 
-export class ParkEaseDatabase {
+export class ParkEaseDatabase implements IDatabase {
+  public readonly driver = 'sqlite' as const;
   public readonly sqlite: DatabaseSync;
   public readonly filePath: string;
   private inTransaction = false;
+  private txChain: Promise<void> = Promise.resolve();
 
   constructor(filePath: string = config.sqlitePath) {
     this.filePath = filePath;
@@ -257,7 +260,7 @@ export class ParkEaseDatabase {
     `);
   }
 
-  public runInTransaction<T>(fn: () => T): T {
+  public runInTransactionSync<T>(fn: () => T): T {
     if (this.inTransaction) {
       return fn();
     }
@@ -279,7 +282,36 @@ export class ParkEaseDatabase {
     }
   }
 
-  public close(): void {
+  public async runInTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.inTransaction) {
+      return fn();
+    }
+    const prev = this.txChain;
+    let release!: () => void;
+    this.txChain = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    this.sqlite.exec('BEGIN IMMEDIATE');
+    this.inTransaction = true;
+    try {
+      const result = await fn();
+      this.sqlite.exec('COMMIT');
+      return result;
+    } catch (err) {
+      try {
+        this.sqlite.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    } finally {
+      this.inTransaction = false;
+      release();
+    }
+  }
+
+  public async close(): Promise<void> {
     this.sqlite.close();
   }
 }

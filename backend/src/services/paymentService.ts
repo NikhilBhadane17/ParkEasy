@@ -1,4 +1,3 @@
-import { ParkEaseDatabase } from '../config/database.ts';
 import { config } from '../config/env.ts';
 import {
   Booking,
@@ -7,22 +6,25 @@ import {
   RequestContext,
   SimulatedGatewayMode,
 } from '../models/types.ts';
-import { BookingRepository } from '../repositories/bookingRepository.ts';
-import { ProviderListingRepository } from '../repositories/providerRepository.ts';
-import { SupportAuditRepository } from '../repositories/supportRepository.ts';
+import {
+  IBookingRepository,
+  IDatabase,
+  IProviderListingRepository,
+  ISupportAuditRepository,
+} from '../repositories/interfaces.ts';
 import { computeListingAvailability } from '../utils/availability.ts';
 import { generateId, sha256Hex, verifyHmacHex } from '../utils/crypto.ts';
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../utils/errors.ts';
 
 export class PaymentService {
   constructor(
-    private readonly db: ParkEaseDatabase,
-    private readonly bookingRepo: BookingRepository,
-    private readonly providerRepo: ProviderListingRepository,
-    private readonly supportRepo: SupportAuditRepository
+    private readonly db: IDatabase,
+    private readonly bookingRepo: IBookingRepository,
+    private readonly providerRepo: IProviderListingRepository,
+    private readonly supportRepo: ISupportAuditRepository
   ) {}
 
-  processCheckout(
+  async processCheckout(
     ctx: RequestContext,
     input: {
       bookingId: string;
@@ -31,9 +33,9 @@ export class PaymentService {
       acceptedPolicy: boolean;
       gatewayMode: SimulatedGatewayMode;
     }
-  ): { booking: Booking; payment: PaymentRecord | null; outcomeMessage?: string } {
-    return this.db.runInTransaction(() => {
-      const booking = this.bookingRepo.findByIdForCustomer(input.bookingId, ctx.userId);
+  ): Promise<{ booking: Booking; payment: PaymentRecord | null; outcomeMessage?: string }> {
+    return this.db.runInTransaction(async () => {
+      const booking = await this.bookingRepo.findByIdForCustomer(input.bookingId, ctx.userId);
       if (!booking) {
         throw new NotFoundError('Reservation hold not found.');
       }
@@ -41,7 +43,7 @@ export class PaymentService {
       if (booking.status === 'confirmed' && booking.paymentStatus === 'paid') {
         return {
           booking,
-          payment: this.bookingRepo.findLatestPaymentByBooking(booking.id),
+          payment: await this.bookingRepo.findLatestPaymentByBooking(booking.id),
         };
       }
 
@@ -53,7 +55,7 @@ export class PaymentService {
         throw new ConflictError(`Booking cannot be paid in state '${booking.status}'.`);
       }
 
-      const listing = this.providerRepo.findApprovedActiveById(booking.listingId);
+      const listing = await this.providerRepo.findApprovedActiveById(booking.listingId);
       if (!listing) {
         throw new ConflictError('This listing was suspended or deactivated during checkout.');
       }
@@ -81,7 +83,7 @@ export class PaymentService {
 
       if (input.gatewayMode === 'gateway_failed') {
         payment.status = 'failed';
-        this.bookingRepo.createPayment(payment);
+        await this.bookingRepo.createPayment(payment);
         const updated: Booking = {
           ...booking,
           vehicleReg: cleanReg,
@@ -90,8 +92,8 @@ export class PaymentService {
           status: 'payment_failed',
           paymentStatus: 'failed',
         };
-        this.bookingRepo.updateBooking(updated);
-        this.supportRepo.appendAuditEvent({
+        await this.bookingRepo.updateBooking(updated);
+        await this.supportRepo.appendAuditEvent({
           id: generateId('aud'),
           timestamp: nowIso,
           actorId: ctx.userId,
@@ -105,13 +107,14 @@ export class PaymentService {
         return {
           booking: updated,
           payment,
-          outcomeMessage: 'Payment gateway declined or timed out. Your hold was released; no amount was charged.',
+          outcomeMessage:
+            'Payment gateway declined or timed out. Your hold was released; no amount was charged.',
         };
       }
 
       if (input.gatewayMode === 'gateway_pending') {
         payment.status = 'pending';
-        this.bookingRepo.createPayment(payment);
+        await this.bookingRepo.createPayment(payment);
         const updated: Booking = {
           ...booking,
           vehicleReg: cleanReg,
@@ -120,13 +123,13 @@ export class PaymentService {
           status: 'payment_pending',
           paymentStatus: 'pending',
         };
-        this.bookingRepo.updateBooking(updated);
+        await this.bookingRepo.updateBooking(updated);
         return { booking: updated, payment };
       }
 
       if (input.gatewayMode === 'paid_conflict') {
         payment.status = 'paid';
-        this.bookingRepo.createPayment(payment);
+        await this.bookingRepo.createPayment(payment);
         const updated: Booking = {
           ...booking,
           vehicleReg: cleanReg,
@@ -135,8 +138,8 @@ export class PaymentService {
           status: 'reconciliation_required',
           paymentStatus: 'paid',
         };
-        this.bookingRepo.updateBooking(updated);
-        this.supportRepo.appendAuditEvent({
+        await this.bookingRepo.updateBooking(updated);
+        await this.supportRepo.appendAuditEvent({
           id: generateId('aud'),
           timestamp: nowIso,
           actorId: ctx.userId,
@@ -150,9 +153,10 @@ export class PaymentService {
         return { booking: updated, payment };
       }
 
-      // Re-verify atomic capacity before confirming
-      const occupying = this.bookingRepo.listOccupyingBookingsForListing(listing.id);
-      const blocks = this.providerRepo.listBlocksForListing(listing.id);
+      const [occupying, blocks] = await Promise.all([
+        this.bookingRepo.listOccupyingBookingsForListing(listing.id),
+        this.providerRepo.listBlocksForListing(listing.id),
+      ]);
       const avail = computeListingAvailability(
         listing,
         booking.startIso,
@@ -163,7 +167,7 @@ export class PaymentService {
       );
 
       payment.status = 'paid';
-      this.bookingRepo.createPayment(payment);
+      await this.bookingRepo.createPayment(payment);
 
       if (!avail.validWindow || avail.availableSpaces <= 0) {
         const reconciled: Booking = {
@@ -174,8 +178,8 @@ export class PaymentService {
           status: 'reconciliation_required',
           paymentStatus: 'paid',
         };
-        this.bookingRepo.updateBooking(reconciled);
-        this.supportRepo.appendAuditEvent({
+        await this.bookingRepo.updateBooking(reconciled);
+        await this.supportRepo.appendAuditEvent({
           id: generateId('aud'),
           timestamp: nowIso,
           actorId: ctx.userId,
@@ -189,7 +193,8 @@ export class PaymentService {
         return {
           booking: reconciled,
           payment,
-          outcomeMessage: 'Capacity changed before confirmation. Marked for operations reconciliation without charging twice.',
+          outcomeMessage:
+            'Capacity changed before confirmation. Marked for operations reconciliation without charging twice.',
         };
       }
 
@@ -205,9 +210,9 @@ export class PaymentService {
           ? listing.accessInstructions
           : `${listing.accessInstructions} Quote reference ${booking.reference} at entry.`,
       };
-      this.bookingRepo.updateBooking(confirmed);
+      await this.bookingRepo.updateBooking(confirmed);
 
-      this.supportRepo.appendAuditEvent({
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: ctx.userId,
@@ -219,7 +224,7 @@ export class PaymentService {
         correlationId: ctx.correlationId,
       });
 
-      this.supportRepo.recordNotification({
+      await this.supportRepo.recordNotification({
         id: generateId('ntf'),
         eventType: 'BookingConfirmed',
         recipientUserId: ctx.userId,
@@ -233,11 +238,11 @@ export class PaymentService {
     });
   }
 
-  handleWebhook(params: {
+  async handleWebhook(params: {
     rawBody: string;
     signatureHeader: string | undefined;
     correlationId: string;
-  }): { deduped: boolean; bookingStatus?: string } {
+  }): Promise<{ deduped: boolean; bookingStatus?: string }> {
     if (!params.signatureHeader) {
       throw new UnauthorizedError('Missing webhook signature.');
     }
@@ -264,16 +269,16 @@ export class PaymentService {
       throw new ValidationError('eventId, bookingId, and status are required.');
     }
 
-    return this.db.runInTransaction(() => {
-      const existingEvent = this.bookingRepo.findWebhookEventByGatewayId(payload.eventId!);
+    return this.db.runInTransaction(async () => {
+      const existingEvent = await this.bookingRepo.findWebhookEventByGatewayId(payload.eventId!);
       if (existingEvent) {
         return { deduped: true };
       }
 
       const nowIso = new Date().toISOString();
-      const booking = this.bookingRepo.findByIdSystem(payload.bookingId!);
+      const booking = await this.bookingRepo.findByIdSystem(payload.bookingId!);
       if (!booking) {
-        this.bookingRepo.recordWebhookEvent({
+        await this.bookingRepo.recordWebhookEvent({
           id: generateId('whk'),
           gatewayEventId: payload.eventId!,
           provider: 'parkease_gateway',
@@ -285,12 +290,12 @@ export class PaymentService {
         return { deduped: false };
       }
 
-      const latestPay = this.bookingRepo.findLatestPaymentByBooking(booking.id);
+      const latestPay = await this.bookingRepo.findLatestPaymentByBooking(booking.id);
       let nextBooking = booking;
 
       if (payload.status === 'paid') {
         if (booking.status === 'confirmed' && booking.paymentStatus === 'paid') {
-          this.bookingRepo.recordWebhookEvent({
+          await this.bookingRepo.recordWebhookEvent({
             id: generateId('whk'),
             gatewayEventId: payload.eventId!,
             provider: 'parkease_gateway',
@@ -302,9 +307,11 @@ export class PaymentService {
           return { deduped: false, bookingStatus: booking.status };
         }
 
-        const listing = this.providerRepo.findApprovedActiveById(booking.listingId);
-        const occupying = listing ? this.bookingRepo.listOccupyingBookingsForListing(listing.id) : [];
-        const blocks = listing ? this.providerRepo.listBlocksForListing(listing.id) : [];
+        const listing = await this.providerRepo.findApprovedActiveById(booking.listingId);
+        const occupying = listing
+          ? await this.bookingRepo.listOccupyingBookingsForListing(listing.id)
+          : [];
+        const blocks = listing ? await this.providerRepo.listBlocksForListing(listing.id) : [];
         const avail = listing
           ? computeListingAvailability(
               listing,
@@ -333,9 +340,14 @@ export class PaymentService {
               ? `${listing.accessInstructions} Quote reference ${booking.reference} at entry.`
               : booking.accessInstructions,
         };
-        this.bookingRepo.updateBooking(nextBooking);
+        await this.bookingRepo.updateBooking(nextBooking);
         if (latestPay) {
-          this.bookingRepo.updatePaymentStatus(latestPay.id, 'paid', payload.paymentReference, nowIso);
+          await this.bookingRepo.updatePaymentStatus(
+            latestPay.id,
+            'paid',
+            payload.paymentReference,
+            nowIso
+          );
         }
       } else if (payload.status === 'failed' && booking.paymentStatus !== 'paid') {
         nextBooking = {
@@ -344,9 +356,14 @@ export class PaymentService {
           paymentStatus: 'failed',
           paymentReference: payload.paymentReference || booking.paymentReference,
         };
-        this.bookingRepo.updateBooking(nextBooking);
+        await this.bookingRepo.updateBooking(nextBooking);
         if (latestPay) {
-          this.bookingRepo.updatePaymentStatus(latestPay.id, 'failed', payload.paymentReference, nowIso);
+          await this.bookingRepo.updatePaymentStatus(
+            latestPay.id,
+            'failed',
+            payload.paymentReference,
+            nowIso
+          );
         }
       } else if (payload.status === 'refunded') {
         nextBooking = {
@@ -354,13 +371,18 @@ export class PaymentService {
           status: 'cancelled',
           paymentStatus: 'refunded',
         };
-        this.bookingRepo.updateBooking(nextBooking);
+        await this.bookingRepo.updateBooking(nextBooking);
         if (latestPay) {
-          this.bookingRepo.updatePaymentStatus(latestPay.id, 'refunded', payload.paymentReference, nowIso);
+          await this.bookingRepo.updatePaymentStatus(
+            latestPay.id,
+            'refunded',
+            payload.paymentReference,
+            nowIso
+          );
         }
       }
 
-      this.bookingRepo.recordWebhookEvent({
+      await this.bookingRepo.recordWebhookEvent({
         id: generateId('whk'),
         gatewayEventId: payload.eventId!,
         provider: 'parkease_gateway',
@@ -370,7 +392,7 @@ export class PaymentService {
         processedAt: nowIso,
       });
 
-      this.supportRepo.appendAuditEvent({
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: 'system_webhook',

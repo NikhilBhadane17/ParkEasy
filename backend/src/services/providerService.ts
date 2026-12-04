@@ -1,4 +1,3 @@
-import { ParkEaseDatabase } from '../config/database.ts';
 import {
   AvailabilityBlock,
   Booking,
@@ -8,19 +7,22 @@ import {
   RequestContext,
   VehicleType,
 } from '../models/types.ts';
-import { BookingRepository } from '../repositories/bookingRepository.ts';
-import { ProviderListingRepository } from '../repositories/providerRepository.ts';
-import { SupportAuditRepository } from '../repositories/supportRepository.ts';
+import {
+  IBookingRepository,
+  IDatabase,
+  IProviderListingRepository,
+  ISupportAuditRepository,
+} from '../repositories/interfaces.ts';
 import { computeListingAvailability, isBookingOccupyingCapacity } from '../utils/availability.ts';
 import { generateId } from '../utils/crypto.ts';
 import { ConflictError, ForbiddenError, NotFoundError, UnprocessableError } from '../utils/errors.ts';
 
 export class ProviderService {
   constructor(
-    private readonly db: ParkEaseDatabase,
-    private readonly providerRepo: ProviderListingRepository,
-    private readonly bookingRepo: BookingRepository,
-    private readonly supportRepo: SupportAuditRepository
+    private readonly db: IDatabase,
+    private readonly providerRepo: IProviderListingRepository,
+    private readonly bookingRepo: IBookingRepository,
+    private readonly supportRepo: ISupportAuditRepository
   ) {}
 
   private requireTenantId(ctx: RequestContext): string {
@@ -30,19 +32,19 @@ export class ProviderService {
     return ctx.tenantId;
   }
 
-  getProfile(ctx: RequestContext): ProviderProfile {
+  async getProfile(ctx: RequestContext): Promise<ProviderProfile> {
     const tenantId = this.requireTenantId(ctx);
-    const profile = this.providerRepo.findProviderById(tenantId);
+    const profile = await this.providerRepo.findProviderById(tenantId);
     if (!profile) throw new NotFoundError('Provider profile not found.');
     return profile;
   }
 
-  listListings(ctx: RequestContext): ParkingListing[] {
+  async listListings(ctx: RequestContext): Promise<ParkingListing[]> {
     const tenantId = this.requireTenantId(ctx);
     return this.providerRepo.listByTenant(tenantId);
   }
 
-  createListing(
+  async createListing(
     ctx: RequestContext,
     payload: {
       name: string;
@@ -60,9 +62,9 @@ export class ProviderService {
       facilityKind: FacilityKind;
       facilityLabel: string;
     }
-  ): ParkingListing {
+  ): Promise<ParkingListing> {
     const tenantId = this.requireTenantId(ctx);
-    const profile = this.providerRepo.findProviderById(tenantId);
+    const profile = await this.providerRepo.findProviderById(tenantId);
     if (!profile) throw new NotFoundError('Provider profile not found.');
 
     const nowIso = new Date().toISOString();
@@ -105,9 +107,9 @@ export class ProviderService {
       updatedAt: nowIso,
     };
 
-    return this.db.runInTransaction(() => {
-      const created = this.providerRepo.createListing(listing);
-      this.supportRepo.appendAuditEvent({
+    return this.db.runInTransaction(async () => {
+      const created = await this.providerRepo.createListing(listing);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: ctx.userId,
@@ -122,7 +124,7 @@ export class ProviderService {
     });
   }
 
-  updateListing(
+  async updateListing(
     ctx: RequestContext,
     listingId: string,
     updates: Partial<
@@ -131,19 +133,18 @@ export class ProviderService {
         'name' | 'totalCapacity' | 'pricePerHourInr' | 'accessInstructions' | 'securityNotes' | 'isActive'
       >
     >
-  ): ParkingListing {
+  ): Promise<ParkingListing> {
     const tenantId = this.requireTenantId(ctx);
-    return this.db.runInTransaction(() => {
-      const existing = this.providerRepo.findByIdInTenant(listingId, tenantId);
+    return this.db.runInTransaction(async () => {
+      const existing = await this.providerRepo.findByIdInTenant(listingId, tenantId);
       if (!existing) {
         throw new NotFoundError('Listing not found in your provider tenant scope.');
       }
 
       if (updates.totalCapacity !== undefined) {
         const nowMs = Date.now();
-        const committedCount = this.bookingRepo
-          .listOccupyingBookingsForListing(listingId)
-          .filter((b) => isBookingOccupyingCapacity(b, nowMs)).length;
+        const occupying = await this.bookingRepo.listOccupyingBookingsForListing(listingId);
+        const committedCount = occupying.filter((b) => isBookingOccupyingCapacity(b, nowMs)).length;
 
         if (updates.totalCapacity < committedCount) {
           throw new ConflictError(
@@ -169,14 +170,14 @@ export class ProviderService {
           ? updates.isActive
           : existing.isActive;
 
-      const updated = this.providerRepo.updateListingInTenant(listingId, tenantId, {
+      const updated = await this.providerRepo.updateListingInTenant(listingId, tenantId, {
         ...updates,
         approvalStatus: nextStatus,
         isActive: nextActive,
       });
       if (!updated) throw new NotFoundError('Listing not found.');
 
-      this.supportRepo.appendAuditEvent({
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: new Date().toISOString(),
         actorId: ctx.userId,
@@ -194,12 +195,12 @@ export class ProviderService {
     });
   }
 
-  listBlocks(ctx: RequestContext): AvailabilityBlock[] {
+  async listBlocks(ctx: RequestContext): Promise<AvailabilityBlock[]> {
     const tenantId = this.requireTenantId(ctx);
     return this.providerRepo.listBlocksByTenant(tenantId);
   }
 
-  createBlock(
+  async createBlock(
     ctx: RequestContext,
     payload: {
       listingId: string;
@@ -208,16 +209,16 @@ export class ProviderService {
       blockedSpaces: number;
       reason: string;
     }
-  ): AvailabilityBlock {
+  ): Promise<AvailabilityBlock> {
     const tenantId = this.requireTenantId(ctx);
-    return this.db.runInTransaction(() => {
-      const listing = this.providerRepo.findByIdInTenant(payload.listingId, tenantId);
+    return this.db.runInTransaction(async () => {
+      const listing = await this.providerRepo.findByIdInTenant(payload.listingId, tenantId);
       if (!listing) {
         throw new NotFoundError('Listing not found in your provider scope.');
       }
 
-      const bookings = this.bookingRepo.listOccupyingBookingsForListing(listing.id);
-      const blocks = this.providerRepo.listBlocksForListing(listing.id);
+      const bookings = await this.bookingRepo.listOccupyingBookingsForListing(listing.id);
+      const blocks = await this.providerRepo.listBlocksForListing(listing.id);
       const avail = computeListingAvailability(
         listing,
         payload.startIso,
@@ -251,27 +252,27 @@ export class ProviderService {
     });
   }
 
-  deleteBlock(ctx: RequestContext, blockId: string): void {
+  async deleteBlock(ctx: RequestContext, blockId: string): Promise<void> {
     const tenantId = this.requireTenantId(ctx);
-    const deleted = this.providerRepo.deleteBlockInTenant(blockId, tenantId);
+    const deleted = await this.providerRepo.deleteBlockInTenant(blockId, tenantId);
     if (!deleted) {
       throw new NotFoundError('Availability block not found in your provider scope.');
     }
   }
 
-  listBookings(ctx: RequestContext): Booking[] {
+  async listBookings(ctx: RequestContext): Promise<Booking[]> {
     const tenantId = this.requireTenantId(ctx);
     return this.bookingRepo.listByTenant(tenantId);
   }
 
-  updateBookingStatus(
+  async updateBookingStatus(
     ctx: RequestContext,
     bookingId: string,
     nextStatus: 'in_progress' | 'completed'
-  ): Booking {
+  ): Promise<Booking> {
     const tenantId = this.requireTenantId(ctx);
-    return this.db.runInTransaction(() => {
-      const booking = this.bookingRepo.findByIdInTenant(bookingId, tenantId);
+    return this.db.runInTransaction(async () => {
+      const booking = await this.bookingRepo.findByIdInTenant(bookingId, tenantId);
       if (!booking) {
         throw new NotFoundError('Booking not found in your provider scope.');
       }
@@ -303,8 +304,8 @@ export class ProviderService {
               completedActor: ctx.userName,
             };
 
-      this.bookingRepo.updateBooking(updated);
-      this.supportRepo.appendAuditEvent({
+      await this.bookingRepo.updateBooking(updated);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: ctx.userId,

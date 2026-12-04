@@ -1,4 +1,3 @@
-import { ParkEaseDatabase } from '../config/database.ts';
 import { config } from '../config/env.ts';
 import {
   LOGIN_LOCKOUT_MINUTES,
@@ -6,9 +5,13 @@ import {
   PASSWORD_RESET_TTL_MINUTES,
 } from '../constants/index.ts';
 import { ProviderProfile, PublicUserDTO, UserRecord } from '../models/types.ts';
-import { ProviderListingRepository } from '../repositories/providerRepository.ts';
-import { SupportAuditRepository } from '../repositories/supportRepository.ts';
-import { toPublicUserDTO, UserRepository } from '../repositories/userRepository.ts';
+import {
+  IDatabase,
+  IProviderListingRepository,
+  ISupportAuditRepository,
+  IUserRepository,
+} from '../repositories/interfaces.ts';
+import { toPublicUserDTO } from '../repositories/userRepository.ts';
 import {
   generateId,
   generateOpaqueToken,
@@ -28,13 +31,16 @@ export interface AuthSessionResult {
 
 export class AuthService {
   constructor(
-    private readonly db: ParkEaseDatabase,
-    private readonly userRepo: UserRepository,
-    private readonly providerRepo: ProviderListingRepository,
-    private readonly supportRepo: SupportAuditRepository
+    private readonly db: IDatabase,
+    private readonly userRepo: IUserRepository,
+    private readonly providerRepo: IProviderListingRepository,
+    private readonly supportRepo: ISupportAuditRepository
   ) {}
 
-  private issueTokens(user: UserRecord, familyId?: string): { accessToken: string; refreshToken: string } {
+  private async issueTokens(
+    user: UserRecord,
+    familyId?: string
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const accessToken = signAccessToken(
       { sub: user.id, role: user.role, tokenVersion: user.tokenVersion },
       config.jwtAccessSecret,
@@ -44,7 +50,7 @@ export class AuthService {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + config.refreshTokenTtlDays * 24 * 60 * 60 * 1000).toISOString();
 
-    this.userRepo.createRefreshToken({
+    await this.userRepo.createRefreshToken({
       id: generateId('rt'),
       userId: user.id,
       familyId: familyId || generateId('fam'),
@@ -56,14 +62,14 @@ export class AuthService {
     return { accessToken, refreshToken: rawRefresh };
   }
 
-  registerCustomer(input: {
+  async registerCustomer(input: {
     name: string;
     email: string;
     phone: string;
     password: string;
     correlationId: string;
-  }): AuthSessionResult {
-    const existing = this.userRepo.findByEmail(input.email);
+  }): Promise<AuthSessionResult> {
+    const existing = await this.userRepo.findByEmail(input.email);
     if (existing) {
       throw new ConflictError('An account with this email already exists.');
     }
@@ -83,9 +89,9 @@ export class AuthService {
       updatedAt: nowIso,
     };
 
-    const tokens = this.db.runInTransaction(() => {
-      this.userRepo.create(user);
-      this.supportRepo.appendAuditEvent({
+    const tokens = await this.db.runInTransaction(async () => {
+      await this.userRepo.create(user);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: user.id,
@@ -106,7 +112,7 @@ export class AuthService {
     };
   }
 
-  registerProvider(input: {
+  async registerProvider(input: {
     ownerName: string;
     businessName: string;
     email: string;
@@ -114,8 +120,8 @@ export class AuthService {
     facilityType: 'commercial' | 'residential';
     password: string;
     correlationId: string;
-  }): AuthSessionResult {
-    const existing = this.userRepo.findByEmail(input.email);
+  }): Promise<AuthSessionResult> {
+    const existing = await this.userRepo.findByEmail(input.email);
     if (existing) {
       throw new ConflictError('An account with this email already exists.');
     }
@@ -151,10 +157,10 @@ export class AuthService {
       submittedAt: nowIso,
     };
 
-    const tokens = this.db.runInTransaction(() => {
-      this.userRepo.create(user);
-      this.providerRepo.createProvider(profile);
-      this.supportRepo.appendAuditEvent({
+    const tokens = await this.db.runInTransaction(async () => {
+      await this.userRepo.create(user);
+      await this.providerRepo.createProvider(profile);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: user.id,
@@ -175,8 +181,8 @@ export class AuthService {
     };
   }
 
-  login(input: { email: string; password: string; correlationId: string }): AuthSessionResult {
-    const user = this.userRepo.findByEmail(input.email);
+  async login(input: { email: string; password: string; correlationId: string }): Promise<AuthSessionResult> {
+    const user = await this.userRepo.findByEmail(input.email);
     if (!user) {
       throw new UnauthorizedError('Invalid email or password.');
     }
@@ -194,8 +200,8 @@ export class AuthService {
         nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS
           ? new Date(now.getTime() + LOGIN_LOCKOUT_MINUTES * 60 * 1000).toISOString()
           : null;
-      this.userRepo.recordFailedLogin(user.id, nextAttempts, lockedUntil, nowIso);
-      this.supportRepo.appendAuditEvent({
+      await this.userRepo.recordFailedLogin(user.id, nextAttempts, lockedUntil, nowIso);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: user.id,
@@ -213,9 +219,9 @@ export class AuthService {
       throw new ForbiddenError('This account is suspended. Contact platform support.');
     }
 
-    const tokens = this.db.runInTransaction(() => {
-      this.userRepo.resetFailedLogin(user.id, nowIso);
-      this.supportRepo.appendAuditEvent({
+    const tokens = await this.db.runInTransaction(async () => {
+      await this.userRepo.resetFailedLogin(user.id, nowIso);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: user.id,
@@ -231,7 +237,7 @@ export class AuthService {
 
     const providerProfile =
       user.role === 'provider' && user.providerId
-        ? this.providerRepo.findProviderById(user.providerId)
+        ? await this.providerRepo.findProviderById(user.providerId)
         : null;
 
     return {
@@ -241,21 +247,20 @@ export class AuthService {
     };
   }
 
-  refresh(rawRefreshToken: string | undefined): AuthSessionResult {
+  async refresh(rawRefreshToken: string | undefined): Promise<AuthSessionResult> {
     if (!rawRefreshToken) {
       throw new UnauthorizedError('Refresh token is missing.');
     }
     const tokenHash = sha256Hex(rawRefreshToken);
-    const stored = this.userRepo.findRefreshTokenByHash(tokenHash);
+    const stored = await this.userRepo.findRefreshTokenByHash(tokenHash);
     if (!stored) {
       throw new UnauthorizedError('Invalid refresh token.');
     }
 
     const nowIso = new Date().toISOString();
 
-    // Reuse detection: if already revoked, revoke entire family immediately
     if (stored.revokedAt) {
-      this.userRepo.revokeRefreshFamily(stored.familyId, nowIso);
+      await this.userRepo.revokeRefreshFamily(stored.familyId, nowIso);
       throw new UnauthorizedError('Refresh token reuse detected. Please sign in again.');
     }
 
@@ -263,21 +268,21 @@ export class AuthService {
       throw new UnauthorizedError('Refresh token expired. Please sign in again.');
     }
 
-    const user = this.userRepo.findById(stored.userId);
+    const user = await this.userRepo.findById(stored.userId);
     if (!user || user.status === 'suspended') {
       throw new UnauthorizedError('Account unavailable.');
     }
 
-    const tokens = this.db.runInTransaction(() => {
-      const next = this.issueTokens(user, stored.familyId);
-      const nextStored = this.userRepo.findRefreshTokenByHash(sha256Hex(next.refreshToken));
-      this.userRepo.revokeRefreshToken(stored.id, nowIso, nextStored?.id);
+    const tokens = await this.db.runInTransaction(async () => {
+      const next = await this.issueTokens(user, stored.familyId);
+      const nextStored = await this.userRepo.findRefreshTokenByHash(sha256Hex(next.refreshToken));
+      await this.userRepo.revokeRefreshToken(stored.id, nowIso, nextStored?.id);
       return next;
     });
 
     const providerProfile =
       user.role === 'provider' && user.providerId
-        ? this.providerRepo.findProviderById(user.providerId)
+        ? await this.providerRepo.findProviderById(user.providerId)
         : null;
 
     return {
@@ -287,15 +292,15 @@ export class AuthService {
     };
   }
 
-  logout(rawRefreshToken: string | undefined): void {
+  async logout(rawRefreshToken: string | undefined): Promise<void> {
     if (!rawRefreshToken) return;
-    const stored = this.userRepo.findRefreshTokenByHash(sha256Hex(rawRefreshToken));
+    const stored = await this.userRepo.findRefreshTokenByHash(sha256Hex(rawRefreshToken));
     if (!stored) return;
-    this.userRepo.revokeRefreshFamily(stored.familyId, new Date().toISOString());
+    await this.userRepo.revokeRefreshFamily(stored.familyId, new Date().toISOString());
   }
 
-  requestPasswordReset(email: string, correlationId: string): { resetToken?: string } {
-    const user = this.userRepo.findByEmail(email);
+  async requestPasswordReset(email: string, correlationId: string): Promise<{ resetToken?: string }> {
+    const user = await this.userRepo.findByEmail(email);
     if (!user) {
       return {};
     }
@@ -303,15 +308,15 @@ export class AuthService {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000).toISOString();
 
-    this.db.runInTransaction(() => {
-      this.userRepo.createPasswordReset({
+    await this.db.runInTransaction(async () => {
+      await this.userRepo.createPasswordReset({
         id: generateId('pwr'),
         userId: user.id,
         tokenHash: sha256Hex(rawToken),
         expiresAt,
         createdAt: now.toISOString(),
       });
-      this.supportRepo.appendAuditEvent({
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: now.toISOString(),
         actorId: user.id,
@@ -327,26 +332,26 @@ export class AuthService {
     return config.nodeEnv !== 'production' ? { resetToken: rawToken } : {};
   }
 
-  resetPassword(token: string, newPassword: string, correlationId: string): void {
+  async resetPassword(token: string, newPassword: string, correlationId: string): Promise<void> {
     if (!token || newPassword.length < 6) {
       throw new ValidationError('Valid reset token and password (min 6 chars) are required.');
     }
-    const rec = this.userRepo.findPasswordResetByHash(sha256Hex(token));
+    const rec = await this.userRepo.findPasswordResetByHash(sha256Hex(token));
     if (!rec || rec.usedAt || new Date(rec.expiresAt).getTime() <= Date.now()) {
       throw new ValidationError('Invalid or expired password reset token.');
     }
 
-    const user = this.userRepo.findById(rec.userId);
+    const user = await this.userRepo.findById(rec.userId);
     if (!user) {
       throw new ValidationError('Invalid reset token.');
     }
 
     const nowIso = new Date().toISOString();
-    this.db.runInTransaction(() => {
-      this.userRepo.markPasswordResetUsed(rec.id, nowIso);
-      this.userRepo.updatePasswordAndBumpVersion(user.id, hashPassword(newPassword), nowIso);
-      this.userRepo.revokeAllUserRefreshTokens(user.id, nowIso);
-      this.supportRepo.appendAuditEvent({
+    await this.db.runInTransaction(async () => {
+      await this.userRepo.markPasswordResetUsed(rec.id, nowIso);
+      await this.userRepo.updatePasswordAndBumpVersion(user.id, hashPassword(newPassword), nowIso);
+      await this.userRepo.revokeAllUserRefreshTokens(user.id, nowIso);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: user.id,

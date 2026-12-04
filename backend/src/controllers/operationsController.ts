@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { AdminService } from '../services/adminService.ts';
 import { ProviderService } from '../services/providerService.ts';
 import { SupportService } from '../services/supportService.ts';
+import { ValidationError } from '../utils/errors.ts';
 import {
   validateAdminReason,
   validateCreateBlock,
@@ -11,60 +12,63 @@ import {
   validateSupportCase,
   validateUpdateListing,
 } from '../validators/schemas.ts';
-import { ValidationError } from '../utils/errors.ts';
 
 export class ProviderController {
   constructor(private readonly providerService: ProviderService) {}
 
-  getProfile = (req: Request, res: Response): void => {
-    const profile = this.providerService.getProfile(req.auth!);
+  getProfile = async (req: Request, res: Response): Promise<void> => {
+    const profile = await this.providerService.getProfile(req.auth!);
     res.status(200).json({ success: true, data: { profile } });
   };
 
-  listListings = (req: Request, res: Response): void => {
-    const listings = this.providerService.listListings(req.auth!);
+  listListings = async (req: Request, res: Response): Promise<void> => {
+    const listings = await this.providerService.listListings(req.auth!);
     res.status(200).json({ success: true, data: { listings } });
   };
 
-  createListing = (req: Request, res: Response): void => {
+  createListing = async (req: Request, res: Response): Promise<void> => {
     const payload = validateCreateListing(req.body);
-    const listing = this.providerService.createListing(req.auth!, payload);
+    const listing = await this.providerService.createListing(req.auth!, payload);
     res.status(201).json({ success: true, data: { listing } });
   };
 
-  updateListing = (req: Request, res: Response): void => {
+  updateListing = async (req: Request, res: Response): Promise<void> => {
     const updates = validateUpdateListing(req.body);
-    const listing = this.providerService.updateListing(req.auth!, String(req.params.id), updates);
+    const listing = await this.providerService.updateListing(
+      req.auth!,
+      String(req.params.id),
+      updates
+    );
     res.status(200).json({ success: true, data: { listing } });
   };
 
-  listBlocks = (req: Request, res: Response): void => {
-    const blocks = this.providerService.listBlocks(req.auth!);
+  listBlocks = async (req: Request, res: Response): Promise<void> => {
+    const blocks = await this.providerService.listBlocks(req.auth!);
     res.status(200).json({ success: true, data: { blocks } });
   };
 
-  createBlock = (req: Request, res: Response): void => {
+  createBlock = async (req: Request, res: Response): Promise<void> => {
     const payload = validateCreateBlock(req.body);
-    const block = this.providerService.createBlock(req.auth!, payload);
+    const block = await this.providerService.createBlock(req.auth!, payload);
     res.status(201).json({ success: true, data: { block } });
   };
 
-  deleteBlock = (req: Request, res: Response): void => {
-    this.providerService.deleteBlock(req.auth!, String(req.params.id));
+  deleteBlock = async (req: Request, res: Response): Promise<void> => {
+    await this.providerService.deleteBlock(req.auth!, String(req.params.id));
     res.status(204).end();
   };
 
-  listBookings = (req: Request, res: Response): void => {
-    const bookings = this.providerService.listBookings(req.auth!);
+  listBookings = async (req: Request, res: Response): Promise<void> => {
+    const bookings = await this.providerService.listBookings(req.auth!);
     res.status(200).json({ success: true, data: { bookings } });
   };
 
-  updateBookingStatus = (req: Request, res: Response): void => {
+  updateBookingStatus = async (req: Request, res: Response): Promise<void> => {
     const status = req.body?.status;
     if (status !== 'in_progress' && status !== 'completed') {
       throw new ValidationError("status must be 'in_progress' or 'completed'.");
     }
-    const booking = this.providerService.updateBookingStatus(
+    const booking = await this.providerService.updateBookingStatus(
       req.auth!,
       String(req.params.id),
       status
@@ -76,14 +80,14 @@ export class ProviderController {
 export class SupportController {
   constructor(private readonly supportService: SupportService) {}
 
-  listCases = (req: Request, res: Response): void => {
-    const cases = this.supportService.listCases(req.auth!);
+  listCases = async (req: Request, res: Response): Promise<void> => {
+    const cases = await this.supportService.listCases(req.auth!);
     res.status(200).json({ success: true, data: { supportCases: cases } });
   };
 
-  createCase = (req: Request, res: Response): void => {
+  createCase = async (req: Request, res: Response): Promise<void> => {
     const payload = validateSupportCase(req.body);
-    const supportCase = this.supportService.createCase(req.auth!, payload);
+    const supportCase = await this.supportService.createCase(req.auth!, payload);
     res.status(201).json({ success: true, data: { supportCase } });
   };
 }
@@ -91,20 +95,20 @@ export class SupportController {
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
-  getOverview = (req: Request, res: Response): void => {
-    const data = this.adminService.getOverview(req.auth!);
+  getOverview = async (req: Request, res: Response): Promise<void> => {
+    const data = await this.adminService.getOverview(req.auth!);
     res.status(200).json({ success: true, data });
   };
 
-  search = (req: Request, res: Response): void => {
+  search = async (req: Request, res: Response): Promise<void> => {
     const q = typeof req.query.q === 'string' ? req.query.q : '';
-    const data = this.adminService.searchCrossTenant(req.auth!, q);
+    const data = await this.adminService.searchCrossTenant(req.auth!, q);
     res.status(200).json({ success: true, data });
   };
 
-  reviewProvider = (req: Request, res: Response): void => {
+  reviewProvider = async (req: Request, res: Response): Promise<void> => {
     const { decision, reason } = validateProviderDecision(req.body);
-    const provider = this.adminService.reviewProvider(
+    const provider = await this.adminService.reviewProvider(
       req.auth!,
       String(req.params.id),
       decision,
@@ -113,9 +117,9 @@ export class AdminController {
     res.status(200).json({ success: true, data: { provider } });
   };
 
-  reviewListing = (req: Request, res: Response): void => {
+  reviewListing = async (req: Request, res: Response): Promise<void> => {
     const { decision, reason } = validateListingDecision(req.body);
-    const listing = this.adminService.reviewListing(
+    const listing = await this.adminService.reviewListing(
       req.auth!,
       String(req.params.id),
       decision,
@@ -124,12 +128,12 @@ export class AdminController {
     res.status(200).json({ success: true, data: { listing } });
   };
 
-  toggleListingSuspension = (req: Request, res: Response): void => {
+  toggleListingSuspension = async (req: Request, res: Response): Promise<void> => {
     const { reason, obj } = validateAdminReason(req.body, 'reason');
     if (typeof obj.suspend !== 'boolean') {
       throw new ValidationError('suspend boolean flag is required.');
     }
-    const listing = this.adminService.toggleListingSuspension(
+    const listing = await this.adminService.toggleListingSuspension(
       req.auth!,
       String(req.params.id),
       obj.suspend,
@@ -138,12 +142,12 @@ export class AdminController {
     res.status(200).json({ success: true, data: { listing } });
   };
 
-  toggleUserSuspension = (req: Request, res: Response): void => {
+  toggleUserSuspension = async (req: Request, res: Response): Promise<void> => {
     const { reason, obj } = validateAdminReason(req.body, 'reason');
     if (typeof obj.suspend !== 'boolean') {
       throw new ValidationError('suspend boolean flag is required.');
     }
-    const user = this.adminService.toggleUserSuspension(
+    const user = await this.adminService.toggleUserSuspension(
       req.auth!,
       String(req.params.id),
       obj.suspend,
@@ -152,9 +156,9 @@ export class AdminController {
     res.status(200).json({ success: true, data: { user } });
   };
 
-  resolveSupportCase = (req: Request, res: Response): void => {
+  resolveSupportCase = async (req: Request, res: Response): Promise<void> => {
     const { reason: notes } = validateAdminReason(req.body, 'notes');
-    const supportCase = this.adminService.resolveSupportCase(
+    const supportCase = await this.adminService.resolveSupportCase(
       req.auth!,
       String(req.params.id),
       notes
@@ -162,13 +166,13 @@ export class AdminController {
     res.status(200).json({ success: true, data: { supportCase } });
   };
 
-  reconcileBooking = (req: Request, res: Response): void => {
+  reconcileBooking = async (req: Request, res: Response): Promise<void> => {
     const { reason, obj } = validateAdminReason(req.body, 'reason');
     const action = obj.action;
     if (action !== 'confirm' && action !== 'refund') {
       throw new ValidationError("action must be 'confirm' or 'refund'.");
     }
-    const booking = this.adminService.reconcileBooking(
+    const booking = await this.adminService.reconcileBooking(
       req.auth!,
       String(req.params.id),
       action,
@@ -177,8 +181,8 @@ export class AdminController {
     res.status(200).json({ success: true, data: { booking } });
   };
 
-  listAuditEvents = (req: Request, res: Response): void => {
-    const auditEvents = this.adminService.listAuditEvents(req.auth!);
+  listAuditEvents = async (req: Request, res: Response): Promise<void> => {
+    const auditEvents = await this.adminService.listAuditEvents(req.auth!);
     res.status(200).json({ success: true, data: { auditEvents } });
   };
 }

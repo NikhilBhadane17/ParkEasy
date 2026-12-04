@@ -6,6 +6,7 @@ import {
   RefreshTokenRecord,
   UserRecord,
 } from '../models/types.ts';
+import { IUserRepository } from './interfaces.ts';
 
 function toUserRecord(row: Record<string, unknown> | undefined): UserRecord | null {
   if (!row) return null;
@@ -40,31 +41,31 @@ export function toPublicUserDTO(user: UserRecord): PublicUserDTO {
   };
 }
 
-export class UserRepository {
+export class UserRepository implements IUserRepository {
   constructor(private readonly db: ParkEaseDatabase) {}
 
-  findById(id: string): UserRecord | null {
+  async findById(id: string): Promise<UserRecord | null> {
     const row = this.db.sqlite.prepare('SELECT * FROM users WHERE id = ?').get(id) as
       | Record<string, unknown>
       | undefined;
     return toUserRecord(row);
   }
 
-  findByEmail(email: string): UserRecord | null {
+  async findByEmail(email: string): Promise<UserRecord | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)')
       .get(email.trim()) as Record<string, unknown> | undefined;
     return toUserRecord(row);
   }
 
-  listAll(): UserRecord[] {
+  async listAll(): Promise<UserRecord[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM users ORDER BY createdAt DESC')
       .all() as Record<string, unknown>[];
     return rows.map((r) => toUserRecord(r)!);
   }
 
-  searchForAdmin(query: string): UserRecord[] {
+  async searchForAdmin(query: string): Promise<UserRecord[]> {
     const q = `%${query.trim().toLowerCase()}%`;
     const rows = this.db.sqlite
       .prepare(
@@ -74,7 +75,7 @@ export class UserRepository {
     return rows.map((r) => toUserRecord(r)!);
   }
 
-  create(user: UserRecord): UserRecord {
+  async create(user: UserRecord): Promise<UserRecord> {
     this.db.sqlite
       .prepare(
         `INSERT INTO users (id, name, email, phone, passwordHash, role, status, providerId, mfaVerified, tokenVersion, failedLoginAttempts, lockedUntil, createdAt, updatedAt)
@@ -99,26 +100,26 @@ export class UserRepository {
     return user;
   }
 
-  updateProfile(userId: string, name: string, phone: string, updatedAt: string): UserRecord | null {
+  async updateProfile(userId: string, name: string, phone: string, updatedAt: string): Promise<UserRecord | null> {
     this.db.sqlite
       .prepare('UPDATE users SET name = ?, phone = ?, updatedAt = ? WHERE id = ?')
       .run(name, phone, updatedAt, userId);
     return this.findById(userId);
   }
 
-  recordFailedLogin(userId: string, attempts: number, lockedUntil: string | null, updatedAt: string): void {
+  async recordFailedLogin(userId: string, attempts: number, lockedUntil: string | null, updatedAt: string): Promise<void> {
     this.db.sqlite
       .prepare('UPDATE users SET failedLoginAttempts = ?, lockedUntil = ?, updatedAt = ? WHERE id = ?')
       .run(attempts, lockedUntil, updatedAt, userId);
   }
 
-  resetFailedLogin(userId: string, updatedAt: string): void {
+  async resetFailedLogin(userId: string, updatedAt: string): Promise<void> {
     this.db.sqlite
       .prepare('UPDATE users SET failedLoginAttempts = 0, lockedUntil = NULL, updatedAt = ? WHERE id = ?')
       .run(updatedAt, userId);
   }
 
-  updatePasswordAndBumpVersion(userId: string, passwordHash: string, updatedAt: string): void {
+  async updatePasswordAndBumpVersion(userId: string, passwordHash: string, updatedAt: string): Promise<void> {
     this.db.sqlite
       .prepare(
         'UPDATE users SET passwordHash = ?, tokenVersion = tokenVersion + 1, failedLoginAttempts = 0, lockedUntil = NULL, updatedAt = ? WHERE id = ?'
@@ -126,7 +127,7 @@ export class UserRepository {
       .run(passwordHash, updatedAt, userId);
   }
 
-  updateStatus(userId: string, status: AccountStatus, updatedAt: string): UserRecord | null {
+  async updateStatus(userId: string, status: AccountStatus, updatedAt: string): Promise<UserRecord | null> {
     const bump = status === 'suspended' ? 1 : 0;
     this.db.sqlite
       .prepare('UPDATE users SET status = ?, tokenVersion = tokenVersion + ?, updatedAt = ? WHERE id = ?')
@@ -134,7 +135,7 @@ export class UserRepository {
     return this.findById(userId);
   }
 
-  createRefreshToken(rec: RefreshTokenRecord): void {
+  async createRefreshToken(rec: RefreshTokenRecord): Promise<void> {
     this.db.sqlite
       .prepare(
         `INSERT INTO refresh_tokens (id, userId, familyId, tokenHash, expiresAt, revokedAt, replacedById, createdAt)
@@ -152,7 +153,7 @@ export class UserRepository {
       );
   }
 
-  findRefreshTokenByHash(tokenHash: string): RefreshTokenRecord | null {
+  async findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM refresh_tokens WHERE tokenHash = ?')
       .get(tokenHash) as Record<string, unknown> | undefined;
@@ -169,25 +170,25 @@ export class UserRepository {
     };
   }
 
-  revokeRefreshToken(id: string, revokedAt: string, replacedById?: string): void {
+  async revokeRefreshToken(id: string, revokedAt: string, replacedById?: string): Promise<void> {
     this.db.sqlite
       .prepare('UPDATE refresh_tokens SET revokedAt = ?, replacedById = COALESCE(?, replacedById) WHERE id = ?')
       .run(revokedAt, replacedById ?? null, id);
   }
 
-  revokeRefreshFamily(familyId: string, revokedAt: string): void {
+  async revokeRefreshFamily(familyId: string, revokedAt: string): Promise<void> {
     this.db.sqlite
       .prepare('UPDATE refresh_tokens SET revokedAt = COALESCE(revokedAt, ?) WHERE familyId = ?')
       .run(revokedAt, familyId);
   }
 
-  revokeAllUserRefreshTokens(userId: string, revokedAt: string): void {
+  async revokeAllUserRefreshTokens(userId: string, revokedAt: string): Promise<void> {
     this.db.sqlite
       .prepare('UPDATE refresh_tokens SET revokedAt = COALESCE(revokedAt, ?) WHERE userId = ?')
       .run(revokedAt, userId);
   }
 
-  createPasswordReset(rec: PasswordResetRecord): void {
+  async createPasswordReset(rec: PasswordResetRecord): Promise<void> {
     this.db.sqlite
       .prepare(
         `INSERT INTO password_resets (id, userId, tokenHash, expiresAt, usedAt, createdAt)
@@ -196,7 +197,7 @@ export class UserRepository {
       .run(rec.id, rec.userId, rec.tokenHash, rec.expiresAt, rec.usedAt ?? null, rec.createdAt);
   }
 
-  findPasswordResetByHash(tokenHash: string): PasswordResetRecord | null {
+  async findPasswordResetByHash(tokenHash: string): Promise<PasswordResetRecord | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM password_resets WHERE tokenHash = ?')
       .get(tokenHash) as Record<string, unknown> | undefined;
@@ -211,7 +212,7 @@ export class UserRepository {
     };
   }
 
-  markPasswordResetUsed(id: string, usedAt: string): void {
+  async markPasswordResetUsed(id: string, usedAt: string): Promise<void> {
     this.db.sqlite.prepare('UPDATE password_resets SET usedAt = ? WHERE id = ?').run(usedAt, id);
   }
 }

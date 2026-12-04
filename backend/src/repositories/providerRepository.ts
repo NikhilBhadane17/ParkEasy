@@ -6,6 +6,7 @@ import {
   ProviderProfile,
   ProviderStatus,
 } from '../models/types.ts';
+import { IProviderListingRepository } from './interfaces.ts';
 
 function toProviderProfile(row: Record<string, unknown> | undefined): ProviderProfile | null {
   if (!row) return null;
@@ -44,7 +45,10 @@ function toListing(row: Record<string, unknown> | undefined): ParkingListing | n
     pricePerHourInr: Number(row.pricePerHourInr),
     operatingHours: JSON.parse(String(row.operatingHoursJson)),
     supportedVehicles: JSON.parse(String(row.supportedVehiclesJson)),
-    maxHeightMeters: row.maxHeightMeters !== null && row.maxHeightMeters !== undefined ? Number(row.maxHeightMeters) : undefined,
+    maxHeightMeters:
+      row.maxHeightMeters !== null && row.maxHeightMeters !== undefined
+        ? Number(row.maxHeightMeters)
+        : undefined,
     cancellationCutoffHours: Number(row.cancellationCutoffHours),
     accessInstructions: String(row.accessInstructions),
     securityNotes: String(row.securityNotes),
@@ -75,11 +79,10 @@ function toBlock(row: Record<string, unknown> | undefined): AvailabilityBlock | 
   };
 }
 
-export class ProviderListingRepository {
+export class ProviderListingRepository implements IProviderListingRepository {
   constructor(private readonly db: ParkEaseDatabase) {}
 
-  // --- Provider Profiles ---
-  createProvider(profile: ProviderProfile): ProviderProfile {
+  async createProvider(profile: ProviderProfile): Promise<ProviderProfile> {
     this.db.sqlite
       .prepare(
         `INSERT INTO provider_profiles (id, userId, businessName, ownerName, contactPhone, contactEmail, facilityType, status, submittedAt, reviewReason)
@@ -100,40 +103,39 @@ export class ProviderListingRepository {
     return profile;
   }
 
-  findProviderById(id: string): ProviderProfile | null {
+  async findProviderById(id: string): Promise<ProviderProfile | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM provider_profiles WHERE id = ?')
       .get(id) as Record<string, unknown> | undefined;
     return toProviderProfile(row);
   }
 
-  findProviderByUserId(userId: string): ProviderProfile | null {
+  async findProviderByUserId(userId: string): Promise<ProviderProfile | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM provider_profiles WHERE userId = ?')
       .get(userId) as Record<string, unknown> | undefined;
     return toProviderProfile(row);
   }
 
-  listAllProvidersForAdmin(): ProviderProfile[] {
+  async listAllProvidersForAdmin(): Promise<ProviderProfile[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM provider_profiles ORDER BY submittedAt DESC')
       .all() as Record<string, unknown>[];
     return rows.map((r) => toProviderProfile(r)!);
   }
 
-  updateProviderStatusForAdmin(
+  async updateProviderStatusForAdmin(
     providerId: string,
     status: ProviderStatus,
     reviewReason: string
-  ): ProviderProfile | null {
+  ): Promise<ProviderProfile | null> {
     this.db.sqlite
       .prepare('UPDATE provider_profiles SET status = ?, reviewReason = ? WHERE id = ?')
       .run(status, reviewReason, providerId);
     return this.findProviderById(providerId);
   }
 
-  // --- Listings: Public / Approved ---
-  listApprovedActive(): ParkingListing[] {
+  async listApprovedActive(): Promise<ParkingListing[]> {
     const rows = this.db.sqlite
       .prepare(
         `SELECT * FROM parking_listings WHERE approvalStatus = 'approved' AND isActive = 1 ORDER BY distanceMeters ASC`
@@ -142,7 +144,7 @@ export class ProviderListingRepository {
     return rows.map((r) => toListing(r)!);
   }
 
-  findApprovedActiveById(listingId: string): ParkingListing | null {
+  async findApprovedActiveById(listingId: string): Promise<ParkingListing | null> {
     const row = this.db.sqlite
       .prepare(
         `SELECT * FROM parking_listings WHERE id = ? AND approvalStatus = 'approved' AND isActive = 1`
@@ -151,22 +153,21 @@ export class ProviderListingRepository {
     return toListing(row);
   }
 
-  // --- Listings: Tenant-Scoped (providerId mandatory) ---
-  listByTenant(providerId: string): ParkingListing[] {
+  async listByTenant(providerId: string): Promise<ParkingListing[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM parking_listings WHERE providerId = ? ORDER BY createdAt DESC')
       .all(providerId) as Record<string, unknown>[];
     return rows.map((r) => toListing(r)!);
   }
 
-  findByIdInTenant(listingId: string, providerId: string): ParkingListing | null {
+  async findByIdInTenant(listingId: string, providerId: string): Promise<ParkingListing | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM parking_listings WHERE id = ? AND providerId = ?')
       .get(listingId, providerId) as Record<string, unknown> | undefined;
     return toListing(row);
   }
 
-  createListing(listing: ParkingListing): ParkingListing {
+  async createListing(listing: ParkingListing): Promise<ParkingListing> {
     this.db.sqlite
       .prepare(
         `INSERT INTO parking_listings (
@@ -214,12 +215,12 @@ export class ProviderListingRepository {
     return listing;
   }
 
-  updateListingInTenant(
+  async updateListingInTenant(
     listingId: string,
     providerId: string,
     patch: Partial<ParkingListing>
-  ): ParkingListing | null {
-    const existing = this.findByIdInTenant(listingId, providerId);
+  ): Promise<ParkingListing | null> {
+    const existing = await this.findByIdInTenant(listingId, providerId);
     if (!existing) return null;
     const merged: ParkingListing = { ...existing, ...patch, updatedAt: new Date().toISOString() };
     this.db.sqlite
@@ -245,22 +246,21 @@ export class ProviderListingRepository {
     return this.findByIdInTenant(listingId, providerId);
   }
 
-  // --- Listings: Admin Cross-Tenant ---
-  listAllForAdmin(): ParkingListing[] {
+  async listAllForAdmin(): Promise<ParkingListing[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM parking_listings ORDER BY createdAt DESC')
       .all() as Record<string, unknown>[];
     return rows.map((r) => toListing(r)!);
   }
 
-  findByIdForAdmin(listingId: string): ParkingListing | null {
+  async findByIdForAdmin(listingId: string): Promise<ParkingListing | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM parking_listings WHERE id = ?')
       .get(listingId) as Record<string, unknown> | undefined;
     return toListing(row);
   }
 
-  searchForAdmin(query: string): ParkingListing[] {
+  async searchForAdmin(query: string): Promise<ParkingListing[]> {
     const q = `%${query.trim().toLowerCase()}%`;
     const rows = this.db.sqlite
       .prepare(
@@ -270,12 +270,12 @@ export class ProviderListingRepository {
     return rows.map((r) => toListing(r)!);
   }
 
-  updateListingStatusForAdmin(
+  async updateListingStatusForAdmin(
     listingId: string,
     approvalStatus: ListingApprovalStatus,
     isActive: boolean,
     reviewReason: string
-  ): ParkingListing | null {
+  ): Promise<ParkingListing | null> {
     this.db.sqlite
       .prepare(
         'UPDATE parking_listings SET approvalStatus = ?, isActive = ?, reviewReason = ?, updatedAt = ? WHERE id = ?'
@@ -284,21 +284,20 @@ export class ProviderListingRepository {
     return this.findByIdForAdmin(listingId);
   }
 
-  updateListingRating(listingId: string, rating: number, reviewCount: number): void {
+  async updateListingRating(listingId: string, rating: number, reviewCount: number): Promise<void> {
     this.db.sqlite
       .prepare('UPDATE parking_listings SET rating = ?, reviewCount = ?, updatedAt = ? WHERE id = ?')
       .run(rating, reviewCount, new Date().toISOString(), listingId);
   }
 
-  // --- Availability Blocks ---
-  listBlocksForListing(listingId: string): AvailabilityBlock[] {
+  async listBlocksForListing(listingId: string): Promise<AvailabilityBlock[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM availability_blocks WHERE listingId = ? ORDER BY createdAt DESC')
       .all(listingId) as Record<string, unknown>[];
     return rows.map((r) => toBlock(r)!);
   }
 
-  listBlocksForListings(listingIds: string[]): AvailabilityBlock[] {
+  async listBlocksForListings(listingIds: string[]): Promise<AvailabilityBlock[]> {
     if (listingIds.length === 0) return [];
     const placeholders = listingIds.map(() => '?').join(',');
     const rows = this.db.sqlite
@@ -307,14 +306,14 @@ export class ProviderListingRepository {
     return rows.map((r) => toBlock(r)!);
   }
 
-  listBlocksByTenant(providerId: string): AvailabilityBlock[] {
+  async listBlocksByTenant(providerId: string): Promise<AvailabilityBlock[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM availability_blocks WHERE providerId = ? ORDER BY createdAt DESC')
       .all(providerId) as Record<string, unknown>[];
     return rows.map((r) => toBlock(r)!);
   }
 
-  createBlock(block: AvailabilityBlock): AvailabilityBlock {
+  async createBlock(block: AvailabilityBlock): Promise<AvailabilityBlock> {
     this.db.sqlite
       .prepare(
         `INSERT INTO availability_blocks (id, listingId, providerId, startIso, endIso, blockedSpaces, reason, createdAt)
@@ -333,7 +332,7 @@ export class ProviderListingRepository {
     return block;
   }
 
-  deleteBlockInTenant(blockId: string, providerId: string): boolean {
+  async deleteBlockInTenant(blockId: string, providerId: string): Promise<boolean> {
     const res = this.db.sqlite
       .prepare('DELETE FROM availability_blocks WHERE id = ? AND providerId = ?')
       .run(blockId, providerId);

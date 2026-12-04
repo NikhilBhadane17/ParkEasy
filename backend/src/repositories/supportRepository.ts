@@ -1,5 +1,6 @@
 import { ParkEaseDatabase } from '../config/database.ts';
 import { AuditEvent, NotificationLogRecord, Review, SupportCase } from '../models/types.ts';
+import { ISupportAuditRepository } from './interfaces.ts';
 
 function toSupportCase(row: Record<string, unknown> | undefined): SupportCase | null {
   if (!row) return null;
@@ -49,11 +50,10 @@ function toAuditEvent(row: Record<string, unknown> | undefined): AuditEvent | nu
   };
 }
 
-export class SupportAuditRepository {
+export class SupportAuditRepository implements ISupportAuditRepository {
   constructor(private readonly db: ParkEaseDatabase) {}
 
-  // --- Support Cases ---
-  createSupportCase(sc: SupportCase): SupportCase {
+  async createSupportCase(sc: SupportCase): Promise<SupportCase> {
     this.db.sqlite
       .prepare(
         `INSERT INTO support_cases (id, trackingRef, bookingReference, listingId, reporterId, reporterName, category, message, status, resolutionNotes, assignedTo, createdAt, updatedAt)
@@ -77,33 +77,33 @@ export class SupportAuditRepository {
     return sc;
   }
 
-  listSupportCasesByReporter(reporterId: string): SupportCase[] {
+  async listSupportCasesByReporter(reporterId: string): Promise<SupportCase[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM support_cases WHERE reporterId = ? ORDER BY createdAt DESC')
       .all(reporterId) as Record<string, unknown>[];
     return rows.map((r) => toSupportCase(r)!);
   }
 
-  listAllSupportCasesForAdmin(): SupportCase[] {
+  async listAllSupportCasesForAdmin(): Promise<SupportCase[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM support_cases ORDER BY createdAt DESC')
       .all() as Record<string, unknown>[];
     return rows.map((r) => toSupportCase(r)!);
   }
 
-  findSupportCaseById(caseId: string): SupportCase | null {
+  async findSupportCaseById(caseId: string): Promise<SupportCase | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM support_cases WHERE id = ?')
       .get(caseId) as Record<string, unknown> | undefined;
     return toSupportCase(row);
   }
 
-  resolveSupportCase(
+  async resolveSupportCase(
     caseId: string,
     resolutionNotes: string,
     assignedTo: string,
     updatedAt: string
-  ): SupportCase | null {
+  ): Promise<SupportCase | null> {
     this.db.sqlite
       .prepare(
         `UPDATE support_cases SET status = 'resolved', resolutionNotes = ?, assignedTo = ?, updatedAt = ? WHERE id = ?`
@@ -112,22 +112,21 @@ export class SupportAuditRepository {
     return this.findSupportCaseById(caseId);
   }
 
-  // --- Reviews ---
-  listReviewsByListing(listingId: string): Review[] {
+  async listReviewsByListing(listingId: string): Promise<Review[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM reviews WHERE listingId = ? ORDER BY createdAt DESC')
       .all(listingId) as Record<string, unknown>[];
     return rows.map((r) => toReview(r)!);
   }
 
-  findReviewByBookingId(bookingId: string): Review | null {
+  async findReviewByBookingId(bookingId: string): Promise<Review | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM reviews WHERE bookingId = ?')
       .get(bookingId) as Record<string, unknown> | undefined;
     return toReview(row);
   }
 
-  createReview(rev: Review): Review {
+  async createReview(rev: Review): Promise<Review> {
     this.db.sqlite
       .prepare(
         `INSERT INTO reviews (id, listingId, bookingId, customerId, customerName, rating, comment, createdAt)
@@ -146,8 +145,7 @@ export class SupportAuditRepository {
     return rev;
   }
 
-  // --- Append-only Audit Events ---
-  appendAuditEvent(ev: AuditEvent): AuditEvent {
+  async appendAuditEvent(ev: AuditEvent): Promise<AuditEvent> {
     this.db.sqlite
       .prepare(
         `INSERT INTO audit_events (id, timestamp, actorId, actorName, actorRole, action, target, reason, correlationId)
@@ -167,15 +165,14 @@ export class SupportAuditRepository {
     return ev;
   }
 
-  listAuditEventsForAdmin(limit = 100): AuditEvent[] {
+  async listAuditEventsForAdmin(limit = 100): Promise<AuditEvent[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM audit_events ORDER BY timestamp DESC LIMIT ?')
       .all(limit) as Record<string, unknown>[];
     return rows.map((r) => toAuditEvent(r)!);
   }
 
-  // --- Notification Log ---
-  recordNotification(log: NotificationLogRecord): void {
+  async recordNotification(log: NotificationLogRecord): Promise<void> {
     this.db.sqlite
       .prepare(
         `INSERT INTO notification_log (id, eventType, recipientUserId, channel, referenceId, status, error, createdAt)
@@ -193,7 +190,7 @@ export class SupportAuditRepository {
       );
   }
 
-  listQueuedNotifications(limit = 20): NotificationLogRecord[] {
+  async listQueuedNotifications(limit = 20): Promise<NotificationLogRecord[]> {
     const rows = this.db.sqlite
       .prepare(`SELECT * FROM notification_log WHERE status = 'queued' ORDER BY createdAt ASC LIMIT ?`)
       .all(limit) as Record<string, unknown>[];
@@ -209,7 +206,7 @@ export class SupportAuditRepository {
     }));
   }
 
-  markNotificationStatus(id: string, status: 'sent' | 'failed', error?: string): void {
+  async markNotificationStatus(id: string, status: 'sent' | 'failed', error?: string): Promise<void> {
     this.db.sqlite
       .prepare('UPDATE notification_log SET status = ?, error = ? WHERE id = ?')
       .run(status, error ?? null, id);

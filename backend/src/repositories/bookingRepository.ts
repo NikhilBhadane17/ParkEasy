@@ -7,6 +7,7 @@ import {
   SavedVehicle,
   WebhookEventRecord,
 } from '../models/types.ts';
+import { IBookingRepository } from './interfaces.ts';
 
 function toBooking(row: Record<string, unknown> | undefined): Booking | null {
   if (!row) return null;
@@ -82,18 +83,17 @@ function toPayment(row: Record<string, unknown> | undefined): PaymentRecord | nu
   };
 }
 
-export class BookingRepository {
+export class BookingRepository implements IBookingRepository {
   constructor(private readonly db: ParkEaseDatabase) {}
 
-  // --- Vehicles (Customer Scoped) ---
-  listVehiclesByCustomer(customerId: string): SavedVehicle[] {
+  async listVehiclesByCustomer(customerId: string): Promise<SavedVehicle[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM vehicles WHERE customerId = ? ORDER BY createdAt DESC')
       .all(customerId) as Record<string, unknown>[];
     return rows.map((r) => toVehicle(r)!);
   }
 
-  createVehicle(vehicle: SavedVehicle): SavedVehicle {
+  async createVehicle(vehicle: SavedVehicle): Promise<SavedVehicle> {
     this.db.sqlite
       .prepare(
         `INSERT INTO vehicles (id, customerId, type, registrationNumber, nickname, createdAt)
@@ -110,15 +110,14 @@ export class BookingRepository {
     return vehicle;
   }
 
-  deleteVehicleByCustomer(vehicleId: string, customerId: string): boolean {
+  async deleteVehicleByCustomer(vehicleId: string, customerId: string): Promise<boolean> {
     const res = this.db.sqlite
       .prepare('DELETE FROM vehicles WHERE id = ? AND customerId = ?')
       .run(vehicleId, customerId);
     return Number(res.changes) > 0;
   }
 
-  // --- Availability Queries (Internal Capacity Calculation Only) ---
-  listOccupyingBookingsForListing(listingId: string): Booking[] {
+  async listOccupyingBookingsForListing(listingId: string): Promise<Booking[]> {
     const rows = this.db.sqlite
       .prepare(
         `SELECT * FROM bookings WHERE listingId = ? AND status IN ('held', 'payment_pending', 'confirmed', 'in_progress')`
@@ -127,7 +126,7 @@ export class BookingRepository {
     return rows.map((r) => toBooking(r)!);
   }
 
-  listOccupyingBookingsForListings(listingIds: string[]): Booking[] {
+  async listOccupyingBookingsForListings(listingIds: string[]): Promise<Booking[]> {
     if (listingIds.length === 0) return [];
     const placeholders = listingIds.map(() => '?').join(',');
     const rows = this.db.sqlite
@@ -138,59 +137,56 @@ export class BookingRepository {
     return rows.map((r) => toBooking(r)!);
   }
 
-  // --- Customer-Scoped Bookings ---
-  listByCustomer(customerId: string): Booking[] {
+  async listByCustomer(customerId: string): Promise<Booking[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM bookings WHERE customerId = ? ORDER BY createdAt DESC')
       .all(customerId) as Record<string, unknown>[];
     return rows.map((r) => toBooking(r)!);
   }
 
-  findByIdForCustomer(bookingId: string, customerId: string): Booking | null {
+  async findByIdForCustomer(bookingId: string, customerId: string): Promise<Booking | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM bookings WHERE id = ? AND customerId = ?')
       .get(bookingId, customerId) as Record<string, unknown> | undefined;
     return toBooking(row);
   }
 
-  findByIdempotencyKey(customerId: string, idempotencyKey: string): Booking | null {
+  async findByIdempotencyKey(customerId: string, idempotencyKey: string): Promise<Booking | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM bookings WHERE customerId = ? AND idempotencyKey = ?')
       .get(customerId, idempotencyKey) as Record<string, unknown> | undefined;
     return toBooking(row);
   }
 
-  // --- Provider-Scoped Bookings ---
-  listByTenant(providerId: string): Booking[] {
+  async listByTenant(providerId: string): Promise<Booking[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM bookings WHERE providerId = ? ORDER BY createdAt DESC')
       .all(providerId) as Record<string, unknown>[];
     return rows.map((r) => toBooking(r)!);
   }
 
-  findByIdInTenant(bookingId: string, providerId: string): Booking | null {
+  async findByIdInTenant(bookingId: string, providerId: string): Promise<Booking | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM bookings WHERE id = ? AND providerId = ?')
       .get(bookingId, providerId) as Record<string, unknown> | undefined;
     return toBooking(row);
   }
 
-  // --- Admin / System ---
-  findByIdSystem(bookingId: string): Booking | null {
+  async findByIdSystem(bookingId: string): Promise<Booking | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM bookings WHERE id = ?')
       .get(bookingId) as Record<string, unknown> | undefined;
     return toBooking(row);
   }
 
-  listAllForAdmin(): Booking[] {
+  async listAllForAdmin(): Promise<Booking[]> {
     const rows = this.db.sqlite
       .prepare('SELECT * FROM bookings ORDER BY createdAt DESC')
       .all() as Record<string, unknown>[];
     return rows.map((r) => toBooking(r)!);
   }
 
-  searchForAdmin(query: string): Booking[] {
+  async searchForAdmin(query: string): Promise<Booking[]> {
     const q = `%${query.trim().toLowerCase()}%`;
     const rows = this.db.sqlite
       .prepare(
@@ -200,7 +196,7 @@ export class BookingRepository {
     return rows.map((r) => toBooking(r)!);
   }
 
-  createBooking(booking: Booking): Booking {
+  async createBooking(booking: Booking): Promise<Booking> {
     this.db.sqlite
       .prepare(
         `INSERT INTO bookings (
@@ -255,7 +251,7 @@ export class BookingRepository {
     return booking;
   }
 
-  updateBooking(booking: Booking): Booking {
+  async updateBooking(booking: Booking): Promise<Booking> {
     this.db.sqlite
       .prepare(
         `UPDATE bookings SET
@@ -297,7 +293,7 @@ export class BookingRepository {
     return booking;
   }
 
-  expireStaleHolds(nowIso: string): number {
+  async expireStaleHolds(nowIso: string): Promise<number> {
     const res = this.db.sqlite
       .prepare(
         `UPDATE bookings SET status = 'expired'
@@ -307,8 +303,7 @@ export class BookingRepository {
     return Number(res.changes);
   }
 
-  // --- Payments & Webhooks ---
-  createPayment(payment: PaymentRecord): PaymentRecord {
+  async createPayment(payment: PaymentRecord): Promise<PaymentRecord> {
     this.db.sqlite
       .prepare(
         `INSERT INTO payments (id, bookingId, customerId, providerId, method, amountInr, status, gatewayOrderId, gatewayPaymentRef, idempotencyKey, createdAt, updatedAt)
@@ -331,19 +326,19 @@ export class BookingRepository {
     return payment;
   }
 
-  findLatestPaymentByBooking(bookingId: string): PaymentRecord | null {
+  async findLatestPaymentByBooking(bookingId: string): Promise<PaymentRecord | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM payments WHERE bookingId = ? ORDER BY createdAt DESC LIMIT 1')
       .get(bookingId) as Record<string, unknown> | undefined;
     return toPayment(row);
   }
 
-  updatePaymentStatus(
+  async updatePaymentStatus(
     paymentId: string,
     status: PaymentStatus,
     gatewayPaymentRef: string | undefined,
     updatedAt: string
-  ): void {
+  ): Promise<void> {
     this.db.sqlite
       .prepare(
         'UPDATE payments SET status = ?, gatewayPaymentRef = COALESCE(?, gatewayPaymentRef), updatedAt = ? WHERE id = ?'
@@ -351,7 +346,7 @@ export class BookingRepository {
       .run(status, gatewayPaymentRef ?? null, updatedAt, paymentId);
   }
 
-  findWebhookEventByGatewayId(gatewayEventId: string): WebhookEventRecord | null {
+  async findWebhookEventByGatewayId(gatewayEventId: string): Promise<WebhookEventRecord | null> {
     const row = this.db.sqlite
       .prepare('SELECT * FROM webhook_events WHERE gatewayEventId = ?')
       .get(gatewayEventId) as Record<string, unknown> | undefined;
@@ -367,7 +362,7 @@ export class BookingRepository {
     };
   }
 
-  recordWebhookEvent(ev: WebhookEventRecord): void {
+  async recordWebhookEvent(ev: WebhookEventRecord): Promise<void> {
     this.db.sqlite
       .prepare(
         `INSERT INTO webhook_events (id, gatewayEventId, provider, eventType, payloadHash, status, processedAt)

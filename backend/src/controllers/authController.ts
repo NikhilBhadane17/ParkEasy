@@ -2,12 +2,12 @@ import { Request, Response } from 'express';
 import { config } from '../config/env.ts';
 import { REFRESH_COOKIE_NAME } from '../constants/index.ts';
 import { AuthService } from '../services/authService.ts';
+import { ValidationError } from '../utils/errors.ts';
 import {
   validateLogin,
   validateRegisterCustomer,
   validateRegisterProvider,
 } from '../validators/schemas.ts';
-import { ValidationError } from '../utils/errors.ts';
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   if (!cookieHeader) return {};
@@ -35,9 +35,9 @@ function setRefreshCookie(res: Response, token: string): void {
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  register = (req: Request, res: Response): void => {
+  register = async (req: Request, res: Response): Promise<void> => {
     const body = validateRegisterCustomer(req.body);
-    const session = this.authService.registerCustomer({
+    const session = await this.authService.registerCustomer({
       ...body,
       correlationId: req.correlationId,
     });
@@ -48,9 +48,9 @@ export class AuthController {
     });
   };
 
-  registerProvider = (req: Request, res: Response): void => {
+  registerProvider = async (req: Request, res: Response): Promise<void> => {
     const body = validateRegisterProvider(req.body);
-    const session = this.authService.registerProvider({
+    const session = await this.authService.registerProvider({
       ...body,
       correlationId: req.correlationId,
     });
@@ -65,9 +65,9 @@ export class AuthController {
     });
   };
 
-  login = (req: Request, res: Response): void => {
+  login = async (req: Request, res: Response): Promise<void> => {
     const body = validateLogin(req.body);
-    const session = this.authService.login({
+    const session = await this.authService.login({
       ...body,
       correlationId: req.correlationId,
     });
@@ -82,9 +82,9 @@ export class AuthController {
     });
   };
 
-  refresh = (req: Request, res: Response): void => {
+  refresh = async (req: Request, res: Response): Promise<void> => {
     const cookies = parseCookies(req.header('cookie'));
-    const session = this.authService.refresh(cookies[REFRESH_COOKIE_NAME]);
+    const session = await this.authService.refresh(cookies[REFRESH_COOKIE_NAME]);
     setRefreshCookie(res, session.refreshToken);
     res.status(200).json({
       success: true,
@@ -96,19 +96,19 @@ export class AuthController {
     });
   };
 
-  logout = (req: Request, res: Response): void => {
+  logout = async (req: Request, res: Response): Promise<void> => {
     const cookies = parseCookies(req.header('cookie'));
-    this.authService.logout(cookies[REFRESH_COOKIE_NAME]);
+    await this.authService.logout(cookies[REFRESH_COOKIE_NAME]);
     res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/v1/auth' });
     res.status(204).end();
   };
 
-  forgotPassword = (req: Request, res: Response): void => {
+  forgotPassword = async (req: Request, res: Response): Promise<void> => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (!email) {
       throw new ValidationError('Email address is required.');
     }
-    const result = this.authService.requestPasswordReset(email, req.correlationId);
+    const result = await this.authService.requestPasswordReset(email, req.correlationId);
     res.status(200).json({
       success: true,
       data: {
@@ -118,10 +118,10 @@ export class AuthController {
     });
   };
 
-  resetPassword = (req: Request, res: Response): void => {
+  resetPassword = async (req: Request, res: Response): Promise<void> => {
     const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-    this.authService.resetPassword(token, newPassword, req.correlationId);
+    await this.authService.resetPassword(token, newPassword, req.correlationId);
     res.status(200).json({
       success: true,
       data: { message: 'Password updated successfully.' },

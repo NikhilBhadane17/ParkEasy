@@ -1,41 +1,44 @@
 import { ProviderProfile, PublicUserDTO, RequestContext, SavedVehicle, VehicleType } from '../models/types.ts';
-import { BookingRepository } from '../repositories/bookingRepository.ts';
-import { ProviderListingRepository } from '../repositories/providerRepository.ts';
-import { toPublicUserDTO, UserRepository } from '../repositories/userRepository.ts';
+import {
+  IBookingRepository,
+  IProviderListingRepository,
+  IUserRepository,
+} from '../repositories/interfaces.ts';
+import { toPublicUserDTO } from '../repositories/userRepository.ts';
 import { generateId } from '../utils/crypto.ts';
 import { NotFoundError } from '../utils/errors.ts';
 
 export class UserService {
   constructor(
-    private readonly userRepo: UserRepository,
-    private readonly providerRepo: ProviderListingRepository,
-    private readonly bookingRepo: BookingRepository
+    private readonly userRepo: IUserRepository,
+    private readonly providerRepo: IProviderListingRepository,
+    private readonly bookingRepo: IBookingRepository
   ) {}
 
-  getMe(ctx: RequestContext): { user: PublicUserDTO; providerProfile: ProviderProfile | null } {
-    const user = this.userRepo.findById(ctx.userId);
+  async getMe(ctx: RequestContext): Promise<{ user: PublicUserDTO; providerProfile: ProviderProfile | null }> {
+    const user = await this.userRepo.findById(ctx.userId);
     if (!user) throw new NotFoundError('User account not found.');
     const providerProfile =
       user.role === 'provider' && user.providerId
-        ? this.providerRepo.findProviderById(user.providerId)
+        ? await this.providerRepo.findProviderById(user.providerId)
         : null;
     return { user: toPublicUserDTO(user), providerProfile };
   }
 
-  updateProfile(ctx: RequestContext, name: string, phone: string): PublicUserDTO {
-    const updated = this.userRepo.updateProfile(ctx.userId, name, phone, new Date().toISOString());
+  async updateProfile(ctx: RequestContext, name: string, phone: string): Promise<PublicUserDTO> {
+    const updated = await this.userRepo.updateProfile(ctx.userId, name, phone, new Date().toISOString());
     if (!updated) throw new NotFoundError('User account not found.');
     return toPublicUserDTO(updated);
   }
 
-  listVehicles(ctx: RequestContext): SavedVehicle[] {
+  async listVehicles(ctx: RequestContext): Promise<SavedVehicle[]> {
     return this.bookingRepo.listVehiclesByCustomer(ctx.userId);
   }
 
-  addVehicle(
+  async addVehicle(
     ctx: RequestContext,
     payload: { type: VehicleType; registrationNumber: string; nickname: string }
-  ): SavedVehicle {
+  ): Promise<SavedVehicle> {
     const vehicle: SavedVehicle = {
       id: generateId('veh'),
       customerId: ctx.userId,
@@ -47,8 +50,8 @@ export class UserService {
     return this.bookingRepo.createVehicle(vehicle);
   }
 
-  removeVehicle(ctx: RequestContext, vehicleId: string): void {
-    const deleted = this.bookingRepo.deleteVehicleByCustomer(vehicleId, ctx.userId);
+  async removeVehicle(ctx: RequestContext, vehicleId: string): Promise<void> {
+    const deleted = await this.bookingRepo.deleteVehicleByCustomer(vehicleId, ctx.userId);
     if (!deleted) {
       throw new NotFoundError('Saved vehicle not found.');
     }

@@ -1,9 +1,11 @@
-import { ParkEaseDatabase } from '../config/database.ts';
 import { config } from '../config/env.ts';
 import { Booking, PaymentMethod, RequestContext, VehicleType } from '../models/types.ts';
-import { BookingRepository } from '../repositories/bookingRepository.ts';
-import { ProviderListingRepository } from '../repositories/providerRepository.ts';
-import { SupportAuditRepository } from '../repositories/supportRepository.ts';
+import {
+  IBookingRepository,
+  IDatabase,
+  IProviderListingRepository,
+  ISupportAuditRepository,
+} from '../repositories/interfaces.ts';
 import {
   computeListingAvailability,
   computePriceBreakdown,
@@ -14,25 +16,25 @@ import { ConflictError, NotFoundError, UnprocessableError } from '../utils/error
 
 export class BookingService {
   constructor(
-    private readonly db: ParkEaseDatabase,
-    private readonly bookingRepo: BookingRepository,
-    private readonly providerRepo: ProviderListingRepository,
-    private readonly supportRepo: SupportAuditRepository
+    private readonly db: IDatabase,
+    private readonly bookingRepo: IBookingRepository,
+    private readonly providerRepo: IProviderListingRepository,
+    private readonly supportRepo: ISupportAuditRepository
   ) {}
 
-  listMyBookings(ctx: RequestContext): Booking[] {
+  async listMyBookings(ctx: RequestContext): Promise<Booking[]> {
     return this.bookingRepo.listByCustomer(ctx.userId);
   }
 
-  getMyBooking(ctx: RequestContext, bookingId: string): Booking {
-    const booking = this.bookingRepo.findByIdForCustomer(bookingId, ctx.userId);
+  async getMyBooking(ctx: RequestContext, bookingId: string): Promise<Booking> {
+    const booking = await this.bookingRepo.findByIdForCustomer(bookingId, ctx.userId);
     if (!booking) {
       throw new NotFoundError('Booking not found.');
     }
     return booking;
   }
 
-  createHoldBooking(
+  async createHoldBooking(
     ctx: RequestContext,
     input: {
       listingId: string;
@@ -42,18 +44,18 @@ export class BookingService {
       vehicleReg?: string;
       idempotencyKey?: string;
     }
-  ): { booking: Booking; replayed: boolean } {
+  ): Promise<{ booking: Booking; replayed: boolean }> {
     const key =
       input.idempotencyKey ||
       `idem_${ctx.userId}_${input.listingId}_${input.arrivalIso}_${input.departureIso}_${input.vehicleType}`;
 
-    return this.db.runInTransaction(() => {
-      const existing = this.bookingRepo.findByIdempotencyKey(ctx.userId, key);
+    return this.db.runInTransaction(async () => {
+      const existing = await this.bookingRepo.findByIdempotencyKey(ctx.userId, key);
       if (existing) {
         return { booking: existing, replayed: true };
       }
 
-      const listing = this.providerRepo.findApprovedActiveById(input.listingId);
+      const listing = await this.providerRepo.findApprovedActiveById(input.listingId);
       if (!listing) {
         throw new NotFoundError('This parking listing is currently unavailable for booking.');
       }
@@ -64,8 +66,10 @@ export class BookingService {
 
       const now = new Date();
       const nowMs = now.getTime();
-      const occupying = this.bookingRepo.listOccupyingBookingsForListing(listing.id);
-      const blocks = this.providerRepo.listBlocksForListing(listing.id);
+      const [occupying, blocks] = await Promise.all([
+        this.bookingRepo.listOccupyingBookingsForListing(listing.id),
+        this.providerRepo.listBlocksForListing(listing.id),
+      ]);
 
       const avail = computeListingAvailability(
         listing,
@@ -88,7 +92,7 @@ export class BookingService {
       }
 
       const breakdown = computePriceBreakdown(listing, input.arrivalIso, input.departureIso);
-      const customerVehicles = this.bookingRepo.listVehiclesByCustomer(ctx.userId);
+      const customerVehicles = await this.bookingRepo.listVehiclesByCustomer(ctx.userId);
       const matchingVehicle = customerVehicles.find((v) => v.type === input.vehicleType);
       const vehicleReg = (
         input.vehicleReg ||
@@ -135,8 +139,8 @@ export class BookingService {
         createdAt: now.toISOString(),
       };
 
-      const created = this.bookingRepo.createBooking(booking);
-      this.supportRepo.appendAuditEvent({
+      const created = await this.bookingRepo.createBooking(booking);
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: now.toISOString(),
         actorId: ctx.userId,
@@ -152,9 +156,9 @@ export class BookingService {
     });
   }
 
-  cancelBooking(ctx: RequestContext, bookingId: string, reason: string): Booking {
-    return this.db.runInTransaction(() => {
-      const booking = this.bookingRepo.findByIdForCustomer(bookingId, ctx.userId);
+  async cancelBooking(ctx: RequestContext, bookingId: string, reason: string): Promise<Booking> {
+    return this.db.runInTransaction(async () => {
+      const booking = await this.bookingRepo.findByIdForCustomer(bookingId, ctx.userId);
       if (!booking) {
         throw new NotFoundError('Booking not found.');
       }
@@ -188,14 +192,14 @@ export class BookingService {
             : 'No payment captured',
       };
 
-      this.bookingRepo.updateBooking(updated);
+      await this.bookingRepo.updateBooking(updated);
 
-      const latestPay = this.bookingRepo.findLatestPaymentByBooking(booking.id);
+      const latestPay = await this.bookingRepo.findLatestPaymentByBooking(booking.id);
       if (latestPay && booking.paymentStatus === 'paid' && evalRes.eligibleForRefund) {
-        this.bookingRepo.updatePaymentStatus(latestPay.id, 'refunded', undefined, nowIso);
+        await this.bookingRepo.updatePaymentStatus(latestPay.id, 'refunded', undefined, nowIso);
       }
 
-      this.supportRepo.appendAuditEvent({
+      await this.supportRepo.appendAuditEvent({
         id: generateId('aud'),
         timestamp: nowIso,
         actorId: ctx.userId,
@@ -207,7 +211,7 @@ export class BookingService {
         correlationId: ctx.correlationId,
       });
 
-      this.supportRepo.recordNotification({
+      await this.supportRepo.recordNotification({
         id: generateId('ntf'),
         eventType: 'BookingCancelled',
         recipientUserId: ctx.userId,

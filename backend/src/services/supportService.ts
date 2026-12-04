@@ -1,18 +1,18 @@
 import { RequestContext, SupportCase, SupportCategory } from '../models/types.ts';
-import { SupportAuditRepository } from '../repositories/supportRepository.ts';
+import { ISupportAuditRepository } from '../repositories/interfaces.ts';
 import { generateId } from '../utils/crypto.ts';
 
 export class SupportService {
-  constructor(private readonly supportRepo: SupportAuditRepository) {}
+  constructor(private readonly supportRepo: ISupportAuditRepository) {}
 
-  listCases(ctx: RequestContext): SupportCase[] {
+  async listCases(ctx: RequestContext): Promise<SupportCase[]> {
     if (ctx.role === 'admin') {
       return this.supportRepo.listAllSupportCasesForAdmin();
     }
     return this.supportRepo.listSupportCasesByReporter(ctx.userId);
   }
 
-  createCase(
+  async createCase(
     ctx: RequestContext,
     input: {
       bookingReference?: string;
@@ -20,7 +20,7 @@ export class SupportService {
       category: SupportCategory;
       message: string;
     }
-  ): SupportCase {
+  ): Promise<SupportCase> {
     const nowIso = new Date().toISOString();
     const trackingRef = `SUP-2026-${Math.floor(310 + Math.random() * 680)}`;
     const sc: SupportCase = {
