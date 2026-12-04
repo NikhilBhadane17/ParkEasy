@@ -1,0 +1,22 @@
+# ParkEase — Security Specification
+
+- **Password Hashing:** `crypto.scrypt` with random 16-byte salt per user (`scrypt$<salt>$<hash>`) verified with `crypto.timingSafeEqual`. Passwords and `passwordHash` are never returned in API responses or logs.
+- **JWT & Refresh Tokens:**
+  - Access token: HMAC-SHA256 signed JWT, 15-minute expiry, claims `{ sub, role, tokenVersion, iat, exp }`.
+  - Refresh token: 32-byte cryptographically random opaque token stored as SHA-256 hash in `refresh_tokens`, 7-day expiry, rotated on every `/auth/refresh` with reuse detection (reusing a revoked token revokes the entire token family).
+- **Brute-Force Lockout & Rate Limiting:**
+  - In-memory sliding-window rate limiter (Redis-compatible interface) per IP/route class: stricter limits on `/auth/*` and `/webhooks/*`, standard limits on public/API routes.
+  - Account lockout after 5 consecutive failed logins for 15 minutes (generic invalid credentials error).
+- **RBAC & Tenant Isolation:**
+  - Deny-by-default route guards (`requireAuth`, `requireRole(...)`).
+  - `providerId` resolved strictly from DB `UserAccount.providerId` / `ProviderProfile.id`, never from client headers/query/body.
+  - Cross-tenant or cross-customer resource access returns `404` without leaking existence.
+- **Input Sanitization & Validation:**
+  - Strict schema validation (`validators/`) rejecting unknown types, negative numbers, invalid emails/phones/Indian registration plates, and stripping `$` / `.` Mongo/NoSQL operator keys recursively.
+- **Security Headers & CORS:**
+  - Custom security headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security` in prod, `X-XSS-Protection: 0`, `Content-Security-Policy` API defaults).
+  - Strict CORS allowlist via `CORS_ORIGINS` env var with `credentials: true`.
+- **Webhook Security:**
+  - Raw request body preserved for HMAC-SHA256 signature verification (`x-parkease-signature`) with `timingSafeEqual`; replay window check + `gatewayEventId` uniqueness dedupe.
+- **Sensitive Data Redaction:**
+  - Structured logger redacts `password`, `passwordHash`, `token`, `authorization`, `cookie`, `secret`, and card fields.
